@@ -40,9 +40,11 @@
 
 #include <cmath>
 #include <cstring>
+#include <iostream>
 
 using namespace LAMMPS_NS;
 using namespace FixConst;
+using namespace std;
 
 enum{NOBIAS,BIAS};
 enum{CONSTANT,EQUAL,ATOM};
@@ -301,6 +303,7 @@ void FixLangevin::init()
       gfactor2[i] *= 1.0/sqrt(ratio[i]);
     }
   }
+
 
   if (temperature && temperature->tempbias) tbiasflag = BIAS;
   else tbiasflag = NOBIAS;
@@ -655,6 +658,7 @@ void FixLangevin::post_force_templated()
         gamma1 = gfactor1[type[i]];
         gamma2 = gfactor2[type[i]] * tsqrt;
       }
+
 
       if (Tp_GJF) {
         fran[0] = gamma2*random->gaussian();

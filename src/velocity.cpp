@@ -20,6 +20,7 @@
 #include "domain.h"
 #include "error.h"
 #include "fix.h"
+#include "force.h"
 #include "group.h"
 #include "input.h"
 #include "lattice.h"
@@ -91,6 +92,9 @@ void Velocity::command(int narg, char **arg)
   bias_flag = 0;
   loop_flag = ALL;
   scale_flag = 1;
+  spin_create_flag = 0;
+  spin_mass_scale = 1.0;
+  spin_random_scale = 0.5;
 
   // read options from end of input line
   // change defaults as options specify
@@ -129,6 +133,7 @@ void Velocity::command(int narg, char **arg)
     double t_desired = utils::numeric(FLERR,arg[2],false,lmp);
     int seed = utils::inumeric(FLERR,arg[3],false,lmp);
     create(t_desired,seed);
+    if (spin_create_flag) create_spin(t_desired,seed);
   }
   else if (style == SET) set(narg-2,&arg[2]);
   else if (style == SCALE) scale(narg-2,&arg[2]);
@@ -154,6 +159,148 @@ void Velocity::init_external(const char *extgroup)
   loop_flag = ALL;
   scale_flag = 1;
   bias_flag = 0;
+  spin_create_flag = 0;
+  spin_mass_scale = 1.0;
+  spin_random_scale = 0.5;
+}
+
+/* ----------------------------------------------------------------------
+   create spin velocities and rescale to target temperature
+------------------------------------------------------------------------- */
+
+void Velocity::create_spin(double t_desired, int seed)
+{
+  if (!atom->sp_flag)
+    error->all(FLERR,"Velocity spin yes requires atom style with spin attributes");
+
+  if (!atom->sp || !atom->v_s || !atom->s_mass || !atom->is_spin || !atom->s_real)
+    error->all(FLERR,"Velocity spin yes requires sp,v_s,s_mass,is_spin,s_real atom arrays");
+
+  if (seed <= 0) error->all(FLERR,"Illegal velocity create command");
+
+  double **sp = atom->sp;
+  double **s_dot = atom->v_s;
+  double **s_real = atom->s_real;
+  double *s_mass = atom->s_mass;
+  double *is_spin = atom->is_spin;
+  double *mass = atom->mass;
+  int *type = atom->type;
+  int *mask = atom->mask;
+  int nlocal = atom->nlocal;
+  int ntypes = atom->ntypes;
+
+  int *local_dof = new int[ntypes+1];
+  int *global_dof = new int[ntypes+1];
+  for (int itype = 0; itype <= ntypes; itype++) {
+    local_dof[itype] = 0;
+    global_dof[itype] = 0;
+  }
+
+  for (int i = 0; i < nlocal; i++) {
+    s_dot[i][0] = 0.0;
+    s_dot[i][1] = 0.0;
+    s_dot[i][2] = 0.0;
+    if ((mask[i] & groupbit) && sp[i][3] > 1.0e-4) {
+      is_spin[i] = 1.0;
+      local_dof[type[i]] += 3;
+    } else {
+      is_spin[i] = 0.0;
+    }
+    s_mass[i] = mass[type[i]] * spin_mass_scale;
+  }
+
+  MPI_Allreduce(local_dof,global_dof,ntypes+1,MPI_INT,MPI_SUM,world);
+
+  RanPark random(lmp,seed + comm->me);
+  for (int i = 0; i < 100; i++) random.uniform();
+
+  for (int itype = 1; itype <= ntypes; itype++) {
+    for (int i = 0; i < nlocal; i++) {
+      if ((mask[i] & groupbit) && is_spin[i] && type[i] == itype) {
+        s_dot[i][0] = spin_random_scale * random.gaussian();
+        s_dot[i][1] = spin_random_scale * random.gaussian();
+        s_dot[i][2] = spin_random_scale * random.gaussian();
+      }
+    }
+
+    if (momentum_flag) zero_spin_mean(itype);
+
+    double local_ke = 0.0;
+    for (int i = 0; i < nlocal; i++) {
+      if ((mask[i] & groupbit) && is_spin[i] && type[i] == itype) {
+        local_ke += s_mass[i] *
+          (s_dot[i][0]*s_dot[i][0] + s_dot[i][1]*s_dot[i][1] + s_dot[i][2]*s_dot[i][2]);
+      }
+    }
+
+    double global_ke = 0.0;
+    MPI_Allreduce(&local_ke,&global_ke,1,MPI_DOUBLE,MPI_SUM,world);
+
+    if (global_dof[itype] > 0) {
+      double cur_t = global_ke / ((global_dof[itype] * force->boltz) / force->mvv2e);
+      if (cur_t > 0.0) {
+        double rescale = sqrt(t_desired / cur_t);
+        for (int i = 0; i < nlocal; i++) {
+          if ((mask[i] & groupbit) && is_spin[i] && type[i] == itype) {
+            s_dot[i][0] *= rescale;
+            s_dot[i][1] *= rescale;
+            s_dot[i][2] *= rescale;
+          }
+        }
+      }
+    }
+  }
+
+  for (int i = 0; i < nlocal; i++) {
+    s_real[i][0] = sp[i][0] * sp[i][3];
+    s_real[i][1] = sp[i][1] * sp[i][3];
+    s_real[i][2] = sp[i][2] * sp[i][3];
+  }
+
+  delete [] local_dof;
+  delete [] global_dof;
+}
+
+/* ---------------------------------------------------------------------- */
+
+void Velocity::zero_spin_mean(int itype)
+{
+  double **s_dot = atom->v_s;
+  double *is_spin = atom->is_spin;
+  int *type = atom->type;
+  int *mask = atom->mask;
+  int nlocal = atom->nlocal;
+
+  double local_sum[3] = {0.0, 0.0, 0.0};
+  double global_sum[3] = {0.0, 0.0, 0.0};
+  double local_count = 0.0;
+  double global_count = 0.0;
+
+  for (int i = 0; i < nlocal; i++) {
+    if ((mask[i] & groupbit) && is_spin[i] && (itype <= 0 || type[i] == itype)) {
+      local_sum[0] += s_dot[i][0];
+      local_sum[1] += s_dot[i][1];
+      local_sum[2] += s_dot[i][2];
+      local_count += 1.0;
+    }
+  }
+
+  MPI_Allreduce(local_sum,global_sum,3,MPI_DOUBLE,MPI_SUM,world);
+  MPI_Allreduce(&local_count,&global_count,1,MPI_DOUBLE,MPI_SUM,world);
+
+  if (global_count <= 0.0) return;
+
+  double mean0 = global_sum[0] / global_count;
+  double mean1 = global_sum[1] / global_count;
+  double mean2 = global_sum[2] / global_count;
+
+  for (int i = 0; i < nlocal; i++) {
+    if ((mask[i] & groupbit) && is_spin[i] && (itype <= 0 || type[i] == itype)) {
+      s_dot[i][0] -= mean0;
+      s_dot[i][1] -= mean1;
+      s_dot[i][2] -= mean2;
+    }
+  }
 }
 
 /* ---------------------------------------------------------------------- */
@@ -866,6 +1013,20 @@ void Velocity::options(int narg, char **arg)
       if (strcmp(arg[iarg+1],"box") == 0) scale_flag = 0;
       else if (strcmp(arg[iarg+1],"lattice") == 0) scale_flag = 1;
       else error->all(FLERR,"Illegal velocity command");
+      iarg += 2;
+    } else if (strcmp(arg[iarg],"spin") == 0) {
+      if (iarg+2 > narg) error->all(FLERR,"Illegal velocity command");
+      spin_create_flag = utils::logical(FLERR,arg[iarg+1],false,lmp);
+      iarg += 2;
+    } else if (strcmp(arg[iarg],"spmass") == 0) {
+      if (iarg+2 > narg) error->all(FLERR,"Illegal velocity command");
+      spin_mass_scale = utils::numeric(FLERR,arg[iarg+1],false,lmp);
+      if (spin_mass_scale <= 0.0) error->all(FLERR,"Illegal velocity command");
+      iarg += 2;
+    } else if (strcmp(arg[iarg],"spfactor") == 0) {
+      if (iarg+2 > narg) error->all(FLERR,"Illegal velocity command");
+      spin_random_scale = utils::numeric(FLERR,arg[iarg+1],false,lmp);
+      if (spin_random_scale <= 0.0) error->all(FLERR,"Illegal velocity command");
       iarg += 2;
     } else error->all(FLERR,"Illegal velocity command");
   }

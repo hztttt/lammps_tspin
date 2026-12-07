@@ -33,9 +33,9 @@
 
 #include <cmath>
 #include <cstring>
-
+#include <iostream>
 using namespace LAMMPS_NS;
-
+using namespace std;
 #define BUFFACTOR 1.5
 #define BUFFACTOR 1.5
 #define BUFMIN 1024
@@ -167,7 +167,7 @@ void CommTiled::setup()
   dimension = domain->dimension;
   int *periodicity = domain->periodicity;
   int ntypes = atom->ntypes;
-
+  // set boxlo/boxhi subboxlo/subboxhi
   if (triclinic == 0) {
     prd = domain->prd;
     boxlo = domain->boxlo;
@@ -214,6 +214,7 @@ void CommTiled::setup()
     // If not, communicate the maximum cutoff of the entire collection
     for (i = 0; i < ncollections; i++) {
       if (cutusermulti) {
+                              //per collection user ghost cutoff (multi)
         cutghostmulti[i][0] = cutusermulti[i];
         cutghostmulti[i][1] = cutusermulti[i];
         cutghostmulti[i][2] = cutusermulti[i];
@@ -222,7 +223,7 @@ void CommTiled::setup()
         cutghostmulti[i][1] = 0.0;
         cutghostmulti[i][2] = 0.0;
       }
-
+      //cutghostmulti: cutghost on a per-collection basis
       for (j = 0; j < ncollections; j++){
         if (multi_reduce && (cutcollectionsq[j][j] > cutcollectionsq[i][i])) continue;
         cutghostmulti[i][0] = MAX(cutghostmulti[i][0],sqrt(cutcollectionsq[i][j]));
@@ -236,13 +237,14 @@ void CommTiled::setup()
     double *cuttype = neighbor->cuttype;
     for (i = 1; i <= ntypes; i++) {
       double tmp = 0.0;
+      // cutghostmultiold: cutghost on a per-type basis
       if (cutusermultiold) tmp = cutusermultiold[i];
       cutghostmultiold[i][0] = MAX(tmp,cuttype[i]);
       cutghostmultiold[i][1] = MAX(tmp,cuttype[i]);
       cutghostmultiold[i][2] = MAX(tmp,cuttype[i]);
     }
   }
-
+  // get cut off. neighbor-i. 
   double cut = get_comm_cutoff();
   if ((cut == 0.0) && (me == 0))
     error->warning(FLERR,"Communication cutoff is 0.0. No ghost atoms "
@@ -250,14 +252,19 @@ void CommTiled::setup()
 
   if (triclinic == 0) cutghost[0] = cutghost[1] = cutghost[2] = cut;
   else {
+    // 1/h
     double *h_inv = domain->h_inv;
     double length0,length1,length2;
+    // x direction (cut off / x)
     length0 = sqrt(h_inv[0]*h_inv[0] + h_inv[5]*h_inv[5] + h_inv[4]*h_inv[4]);
     cutghost[0] = cut * length0;
+    // y direction (cut off / y)
     length1 = sqrt(h_inv[1]*h_inv[1] + h_inv[3]*h_inv[3]);
     cutghost[1] = cut * length1;
+    // z direction (cut off / z)
     length2 = h_inv[2];
     cutghost[2] = cut * length2;
+
     if (mode == Comm::MULTI) {
       for (i = 0; i < ncollections; i++) {
         cutghostmulti[i][0] *= length0;
@@ -302,7 +309,7 @@ void CommTiled::setup()
   // sets nsendproc, nrecvproc, sendproc, recvproc
   // sets sendother, recvother, sendself, pbc_flag, pbc, sendbox
   // resets nprocmax
-
+  // important ！！！
   int noverlap1,indexme;
   double lo1[3],hi1[3],lo2[3],hi2[3];
   int one,two;
@@ -314,7 +321,7 @@ void CommTiled::setup()
       // one = first ghost box in same periodic image
       // two = second ghost box wrapped across periodic boundary
       // either may not exist
-
+      // 这里不太理解. idir是上面下面？
       one = 1;
       lo1[0] = sublo[0]; lo1[1] = sublo[1]; lo1[2] = sublo[2];
       hi1[0] = subhi[0]; hi1[1] = subhi[1]; hi1[2] = subhi[2];
@@ -353,9 +360,10 @@ void CommTiled::setup()
       // noverlap = # of overlaps of box1/2 with procs via box_drop()
       // overlap = list of overlapping procs
       // if overlap with self, indexme = index of me in list
-
+      // ***
       indexme = -1;
       noverlap = 0;
+      // 根据 one two drop ghost box.
       if (one) (this->*box_drop)(idim,lo1,hi1,indexme);
       noverlap1 = noverlap;
       if (two) (this->*box_drop)(idim,lo2,hi2,indexme);
@@ -631,10 +639,10 @@ void CommTiled::setup()
 
   for (int idim = 0; idim < dimension; idim++) {
 
-    // overlap = list of procs that touch my sub-box in idim
+    // overlap = list of procs that touch my sub-box in idim 
     // proc can appear twice in list if touches in both directions
     // 2nd add-to-list checks to insure each proc appears exactly once
-
+    // 设置交集的地方
     noverlap = 0;
     iswap = 2*idim;
     n = nsendproc[iswap];

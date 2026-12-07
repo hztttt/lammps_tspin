@@ -37,7 +37,9 @@ class Velocity : public Command {
   int style;
   int dist_flag, sum_flag, momentum_flag, rotation_flag;
   int bias_flag, loop_flag, scale_flag;
+  int spin_create_flag;
   double xscale, yscale, zscale;
+  double spin_mass_scale, spin_random_scale;
   class Fix *rigid_fix;
   class Compute *temperature;
 
@@ -45,6 +47,8 @@ class Velocity : public Command {
   void scale(int, char **);
   void ramp(int, char **);
   void zero(int, char **);
+  void create_spin(double, int);
+  void zero_spin_mean(int);
 
   void rescale(double, double);
   void zero_momentum();

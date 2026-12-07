@@ -34,9 +34,9 @@
 #include "update.h"
 
 #include <cstring>
-
+#include <iostream>
 using namespace LAMMPS_NS;
-
+using namespace std;
 /* ---------------------------------------------------------------------- */
 
 Verlet::Verlet(LAMMPS *lmp, int narg, char **arg) :
@@ -255,7 +255,7 @@ void Verlet::run(int n)
     // initial time integration
 
     timer->stamp();
-    modify->initial_integrate(vflag);
+    modify->initial_integrate(eflag*10 + vflag);
     if (n_post_integrate) modify->post_integrate();
     timer->stamp(Timer::MODIFY);
 
@@ -336,11 +336,12 @@ void Verlet::run(int n)
     }
 
     // reverse communication of forces
-
     if (force->newton) {
       comm->reverse_comm();
       timer->stamp(Timer::COMM);
     }
+    
+    
 
     // force modifications, final time integration, diagnostics
 

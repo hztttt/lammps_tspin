@@ -1,0 +1,9 @@
+PLUMED_LIBDIR=/root/soft/plumed2/src/lib
+# PLUMED: shared installation
+PLUMED_LOAD= /root/soft/plumed2/src/lib/libplumed.so -ldl
+PLUMED_DEPENDENCIES= /root/soft/plumed2/src/lib/libplumed.so
+# Settings that the LAMMPS build will import when this package library is used
+
+plumed_SYSINC = 
+plumed_SYSLIB = $(PLUMED_LOAD)
+plumed_SYSPATH = 

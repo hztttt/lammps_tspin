@@ -1,0 +1,115 @@
+LAMMPS (23 Jun 2022 - Update 1)
+# sample LAMMPS input script for thermal conductivity of liquid LJ
+# use fix heat to add/subtract energy from 2 regions
+
+# settings
+
+variable        x equal 10
+variable        y equal 10
+variable        z equal 20
+
+variable        rho equal 0.6
+variable        t equal 1.35
+variable        rc equal 2.5
+
+#variable       rho equal 0.85
+#variable        t equal 0.7
+#variable       rc equal 3.0
+
+# setup problem
+
+units           lj
+atom_style      atomic
+
+lattice         fcc ${rho}
+lattice         fcc 0.6
+Lattice spacing in x,y,z = 1.8820721 1.8820721 1.8820721
+region          box block 0 $x 0 $y 0 $z
+region          box block 0 10 0 $y 0 $z
+region          box block 0 10 0 10 0 $z
+region          box block 0 10 0 10 0 20
+create_box      1 box
+Created orthogonal box = (0 0 0) to (18.820721 18.820721 37.641441)
+  1 by 1 by 1 MPI processor grid
+create_atoms    1 box
+Created 8000 atoms
+  using lattice units in orthogonal box = (0 0 0) to (18.820721 18.820721 37.641441)
+  create_atoms CPU = 0.001 seconds
+mass            1 1.0
+
+velocity        all create $t 87287
+velocity        all create 1.35 87287
+
+pair_style      lj/cut ${rc}
+pair_style      lj/cut 2.5
+pair_coeff      1 1 1.0 1.0
+
+neighbor        0.3 bin
+neigh_modify    delay 0 every 1
+
+# heat layers
+
+region          hot block INF INF INF INF 0 1
+region          cold block  INF INF INF INF 10 11
+compute         Thot all temp/region hot
+compute         Tcold all temp/region cold
+
+# 1st equilibration run
+
+fix             1 all nvt temp $t $t 0.5
+fix             1 all nvt temp 1.35 $t 0.5
+fix             1 all nvt temp 1.35 1.35 0.5
+thermo          100
+run             1000
+Generated 0 of 0 mixed pair_coeff terms from geometric mixing rule
+Neighbor list info ...
+  update every 1 steps, delay 0 steps, check yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 2.8
+  ghost atom cutoff = 2.8
+  binsize = 1.4, bins = 14 14 27
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair lj/cut, perpetual
+      attributes: half, newton on
+      pair build: half/bin/atomonly/newton
+      stencil: half/bin/3d
+      bin: standard
+Per MPI rank memory allocation (min/avg/max) = 4.144 | 4.144 | 4.144 Mbytes
+   Step          Temp          E_pair         E_mol          TotEng         Press     
+         0   1.35          -4.1241917      0             -2.0994448     -3.1961613    
+       100   1.1872068     -3.770585       0             -1.9899974      0.50876678   
+       200   1.2623273     -3.7436709      0             -1.8504166      0.64576172   
+       300   1.3232893     -3.7100115      0             -1.7253256      0.77952968   
+       400   1.376056      -3.7037794      0             -1.6399534      0.84369178   
+       500   1.3804885     -3.6952486      0             -1.6247747      0.86182223   
+       600   1.3466801     -3.7003367      0             -1.680569       0.85207011   
+       700   1.3135776     -3.6912719      0             -1.7211517      0.87163831   
+       800   1.3301143     -3.696371       0             -1.701449       0.85570562   
+       900   1.3746192     -3.7187057      0             -1.6570346      0.85271001   
+      1000   1.3660209     -3.7049251      0             -1.6561499      0.89219675   
+Loop time of 5.53232 on 1 procs for 1000 steps with 8000 atoms
+
+Performance: 78086.534 tau/day, 180.756 timesteps/s
+100.0% CPU use with 1 MPI tasks x no OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 3.3958     | 3.3958     | 3.3958     |   0.0 | 61.38
+Neigh   | 1.8732     | 1.8732     | 1.8732     |   0.0 | 33.86
+Comm    | 0.084513   | 0.084513   | 0.084513   |   0.0 |  1.53
+Output  | 0.00070568 | 0.00070568 | 0.00070568 |   0.0 |  0.01
+Modify  | 0.13599    | 0.13599    | 0.13599    |   0.0 |  2.46
+Other   |            | 0.04217    |            |       |  0.76
+
+Nlocal:           8000 ave        8000 max        8000 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Nghost:           7441 ave        7441 max        7441 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Neighs:         217087 ave      217087 max      217087 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+
+Total # of neighbors = 217087
+Ave neighs/atom = 27.135875
+Neighbor list builds = 160
+Dangerous builds = 0

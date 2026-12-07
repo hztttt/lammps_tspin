@@ -417,7 +417,7 @@ void Domain::reset_box()
     extent[0][0] = -extent[0][0];
     extent[1][0] = -extent[1][0];
     extent[2][0] = -extent[2][0];
-
+    // create box me
     MPI_Allreduce(extent,all,6,MPI_DOUBLE,MPI_MAX,world);
 
     // for triclinic, convert back to box coords before changing box
@@ -430,7 +430,7 @@ void Domain::reset_box()
     // decided NOT to do the next comment - don't want to sneakily change tilt
     // for triclinic, adjust tilt factors if 2nd dim is shrink-wrapped,
     //   so that displacement in 1st dim stays the same
-
+    // update boxlo boxhi
     if (triclinic == 0) {
       if (xperiodic == 0) {
         if (boundary[0][0] == 2) boxlo[0] = -all[0][0] - small[0];

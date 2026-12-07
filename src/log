@@ -1,0 +1,3 @@
+ERROR on proc 0: Cannot open input script in.force: No such file or directory (../lammps.cpp:518)
+Last command: (unknown)
+Abort(1) on node 0 (rank 0 in comm 0): application called MPI_Abort(MPI_COMM_WORLD, 1) - process 0

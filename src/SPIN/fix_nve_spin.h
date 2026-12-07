@@ -28,6 +28,7 @@ class FixNVESpin : public Fix {
   friend class PairSpin;
 
  public:
+
   FixNVESpin(class LAMMPS *, int, char **);
   ~FixNVESpin() override;
   int setmask() override;
@@ -36,6 +37,7 @@ class FixNVESpin : public Fix {
   void final_integrate() override;
 
   void ComputeInteractionsSpin(int);    // compute and advance single spin functions
+  double ComputeForceDP(int, int);
   void AdvanceSingleSpin(int);
 
   void sectoring();    // sectoring operation functions
@@ -44,10 +46,13 @@ class FixNVESpin : public Fix {
   void setup_pre_neighbor() override;
   void pre_neighbor() override;
 
+  void perturb_single_spin(int, std::vector<int>&, std::vector<int>&);
+
   int lattice_flag;    // lattice_flag = 0 if spins only
                        // lattice_flag = 1 if spin-lattice calc.
 
  protected:
+
   int sector_flag;    // sector_flag = 0  if serial algorithm
                       // sector_flag = 1  if parallel algorithm
 
@@ -68,6 +73,7 @@ class FixNVESpin : public Fix {
   class Pair *pair;
   class PairSpin **spin_pairs;    // vector of spin pairs
 
+  class Compute *pe_compute;
   // pointers to fix langevin/spin styles
 
   int nlangspin;
@@ -85,6 +91,7 @@ class FixNVESpin : public Fix {
 
   // sectoring variables
 
+  double cutoff_dp;
   int nsectors;
   double *rsec;
 
@@ -94,6 +101,13 @@ class FixNVESpin : public Fix {
   int *stack_foot;         // index of first atom in forward_stacks
   int *backward_stacks;    // index of next atom in backward stack
   int *forward_stacks;     // index of next atom in forward stack
+  
+
+  // parameters for Monte Carlo
+  double rotate_max, canting_max, modulus_max;
+  double spin_temp, beta, modulus_ground;
+  int nperturb;
+  double total_ener_last, total_ener_current;
 };
 
 }    // namespace LAMMPS_NS

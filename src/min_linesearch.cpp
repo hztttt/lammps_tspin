@@ -32,7 +32,8 @@
 #include "thermo.h"
 
 #include <cmath>
-
+#include <iostream>
+using namespace std;
 using namespace LAMMPS_NS;
 
 // ALPHA_MAX = max alpha allowed to avoid long backtracks
@@ -260,6 +261,8 @@ int MinLineSearch::linemin_backtrack(double eoriginal, double &alpha)
 
     de_ideal = -BACKTRACK_SLOPE*alpha*fdothall;
     de = ecurrent - eoriginal;
+    std::cout << "Alpha: " << alpha << std::endl;
+    std::cout << "Energy diff: " << de << std::endl;
     if (de <= de_ideal) {
       if (nextra_global) {
         int itmp = modify->min_reset_ref();
@@ -472,6 +475,8 @@ int MinLineSearch::linemin_quadratic(double eoriginal, double &alpha)
 
     de_ideal = -BACKTRACK_SLOPE*alpha*fdothall;
     de = ecurrent - eoriginal;
+    std::cout << "Alpha: " << alpha << std::endl;
+    std::cout << "Energy diff: " << de << std::endl;
 
     if (de <= de_ideal) {
       if (nextra_global) {

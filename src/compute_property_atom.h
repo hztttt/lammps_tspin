@@ -82,9 +82,13 @@ class ComputePropertyAtom : public Compute {
   void pack_muz(int);
   void pack_mu(int);
 
+  void pack_smass(int);
   void pack_spx(int);
   void pack_spy(int);
   void pack_spz(int);
+  void pack_vsx(int);
+  void pack_vsy(int);
+  void pack_vsz(int);
   void pack_sp(int);
   void pack_fmx(int);
   void pack_fmy(int);

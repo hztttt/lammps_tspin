@@ -1,11 +1,8 @@
-.gitattributes export-ignore
-.gitignore export-ignore
-.github export-ignore
-.lgtm.yml export-ignore
-SECURITY.md export-ignore
-*       text=auto
-*.jpg   -text
-*.pdf   -text
-*.gz    -text
-*.png   -text
-*.ps    -text
+* text=auto
+*.sh text eol=lf
+*.py text eol=lf
+*.cpp text eol=lf
+*.h text eol=lf
+*.f90 text eol=lf
+*.rst text eol=lf
+*.md text eol=lf

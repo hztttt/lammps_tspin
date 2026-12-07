@@ -223,6 +223,7 @@ void NBinStandard::bin_atoms()
   int i,ibin;
 
   last_bin = update->ntimestep;
+  // mbins: # of local bins and offset on this proc
   for (i = 0; i < mbins; i++) binhead[i] = -1;
 
   // bin in reverse order so linked list will be in forward order
@@ -251,6 +252,8 @@ void NBinStandard::bin_atoms()
     }
 
   } else {
+    // [-1, 1, 2, 3, 4, -1, 6, 7, -1, 9]
+    // [-1, 1, 2, 3, 4, -1, 6, 5->4, -1, 9]
     for (i = nall-1; i >= 0; i--) {
       ibin = coord2bin(x[i]);
       atom2bin[i] = ibin;

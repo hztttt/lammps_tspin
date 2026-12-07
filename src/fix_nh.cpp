@@ -33,9 +33,14 @@
 #include "neighbor.h"
 #include "respa.h"
 #include "update.h"
+#include "random_park.h"
+
 
 #include <cmath>
 #include <cstring>
+#include <iostream>
+#include <fstream>
+#include <iomanip>
 
 using namespace LAMMPS_NS;
 using namespace FixConst;
@@ -84,6 +89,7 @@ FixNH::FixNH(LAMMPS *lmp, int narg, char **arg) :
   deviatoric_flag = 0;
   nreset_h0 = 0;
   eta_mass_flag = 1;
+  etas_mass_flag = 1;
   omega_mass_flag = 0;
   etap_mass_flag = 0;
   flipflag = 1;
@@ -116,6 +122,8 @@ FixNH::FixNH(LAMMPS *lmp, int narg, char **arg) :
   mtchain_default_flag = 1;
 
   tstat_flag = 0;
+  lattice_flag = 1;
+  tstat_spin_flag = 0;
   double t_period = 0.0;
 
   double p_period[6];
@@ -140,7 +148,19 @@ FixNH::FixNH(LAMMPS *lmp, int narg, char **arg) :
         error->all(FLERR,
                    "Target temperature for fix nvt/npt/nph cannot be 0.0");
       iarg += 4;
-
+    } else if (strcmp(arg[iarg],"mass") == 0) {
+      mass = utils::numeric(FLERR,arg[iarg+1],false,lmp);
+      tstat_spin_flag = 1;
+      iarg += 2;
+    } else if (strcmp(arg[iarg],"rand") == 0) {
+      rands = utils::numeric(FLERR,arg[iarg+1],false,lmp);
+      iarg += 2;
+    } else if (strcmp(arg[iarg],"lattice") == 0) {
+      lattice_flag = utils::numeric(FLERR,arg[iarg+1],false,lmp);
+      iarg += 2;
+    } else if (strcmp(arg[iarg],"spin") == 0) {
+      tstat_spin_flag = utils::numeric(FLERR,arg[iarg+1],false,lmp);
+      iarg += 2;
     } else if (strcmp(arg[iarg],"iso") == 0) {
       if (iarg+4 > narg) error->all(FLERR,"Illegal fix nvt/npt/nph command");
       pcouple = XYZ;
@@ -282,7 +302,6 @@ FixNH::FixNH(LAMMPS *lmp, int narg, char **arg) :
           error->all(FLERR,"Fix nvt/npt/nph dilate group ID does not exist");
       }
       iarg += 2;
-
     } else if (strcmp(arg[iarg],"tchain") == 0) {
       if (iarg+2 > narg) error->all(FLERR,"Illegal fix nvt/npt/nph command");
       mtchain = utils::inumeric(FLERR,arg[iarg+1],false,lmp);
@@ -508,9 +527,11 @@ FixNH::FixNH(LAMMPS *lmp, int narg, char **arg) :
   // convert input periods to frequencies
 
   t_freq = 0.0;
+  double t_spin_freq = 0.0;
   p_freq[0] = p_freq[1] = p_freq[2] = p_freq[3] = p_freq[4] = p_freq[5] = 0.0;
 
   if (tstat_flag) t_freq = 1.0 / t_period;
+  if (tstat_spin_flag) t_spin_freq = 1.0 / t_period;
   if (p_flag[0]) p_freq[0] = 1.0 / p_period[0];
   if (p_flag[1]) p_freq[1] = 1.0 / p_period[1];
   if (p_flag[2]) p_freq[2] = 1.0 / p_period[2];
@@ -524,10 +545,30 @@ FixNH::FixNH(LAMMPS *lmp, int narg, char **arg) :
 
   if (tstat_flag) {
     int ich;
+    // spin
+    /*
+    int nlocal = atom->nlocal;
+    double **s = atom->s_real;
+    // s = new double*[nlocal];
+    double **s_dot = atom->v_s;
+    s_dotdot = new double*[nlocal];
+    // s_mass = new double[nlocal];
+    // is_spin = new double[nlocal];
+    spin_dof = 0;
+    for (int i = 0; i<nlocal; i++) {
+      s[i] = new double[3];
+      s_dot[i] = new double[3];
+      s_dotdot[i] = new double[3];
+      for (int j=0; j<3; j++){
+        s[i][j] = s_dot[i][j] = s_dotdot[i][j] = 0.0;
+      }
+      // s_mass[i] = mass;
+    }
+    */
+    // end spin 
     eta = new double[mtchain];
 
     // add one extra dummy thermostat, set to zero
-
     eta_dot = new double[mtchain+1];
     eta_dot[mtchain] = 0.0;
     eta_dotdot = new double[mtchain];
@@ -535,6 +576,19 @@ FixNH::FixNH(LAMMPS *lmp, int narg, char **arg) :
       eta[ich] = eta_dot[ich] = eta_dotdot[ich] = 0.0;
     }
     eta_mass = new double[mtchain];
+    size_vector += 2*2*mtchain;
+  }
+
+  if (tstat_spin_flag) {
+    etas = new double[mtchain];
+    // add one extra dummy thermostat, set to zero
+    etas_dot = new double[mtchain+1];
+    etas_dot[mtchain] = 0.0;
+    etas_dotdot = new double[mtchain];
+    for (int ich = 0; ich < mtchain; ich++) {
+      etas[ich] = etas_dot[ich] = etas_dotdot[ich] = 0.0;
+    }
+    etas_mass = new double[mtchain];
     size_vector += 2*2*mtchain;
   }
 
@@ -695,7 +749,7 @@ void FixNH::init()
   }
 
   if (tstat_flag)
-    tdrag_factor = 1.0 - (update->dt * t_freq * drag / nc_tchain);
+    tdrag_factor = 1.0 - (update->dt * t_freq * drag / nc_tchain); // not for spin
 
   // tally the number of dimensions that are barostatted
   // set initial volume and reference cell, if not already done
@@ -751,9 +805,200 @@ void FixNH::setup(int /*vflag*/)
 {
   // tdof needed by compute_temp_target()
 
+  // ============================================================
+  // Static flag: spin velocities are randomly initialized only on
+  // the first call to setup(). On subsequent run commands (e.g.
+  // multi-segment runs in heating/cooling sweeps) the previous
+  // s_dot is preserved so that physical fluctuations and thermal
+  // history continue smoothly across run boundaries.
+  // If you ever need a fresh re-initialization (e.g. independent
+  // production after extensive equilibration), simply restart the
+  // LAMMPS executable.
+  // ============================================================
+  static int spin_initialized = 0;
+
   t_current = temperature->compute_scalar();
   tdof = temperature->dof;
+  double **sp = atom->sp;
+  int nlocal = atom->nlocal;
+  double *m = atom->mass;
+  double *s_mass = atom->s_mass;
+  double *is_spin = atom->is_spin;
+  int *type = atom->type;
+  double **s_dot = atom->v_s;
+  int *sp_type;
+  int types=0;
+  int s_dof = 0;
+  for (int i=0; i<nlocal; i++) {
+    if (sp[i][3] > 0.0001) {
+      is_spin[i] = 1;
+      s_dof += 3;
+    } else is_spin[i] = 0;
+      // type spin alloc
+      if (type[i]+1 > types)
+	      types = type[i] + 1;
+      // Only zero out s_dot on the very first setup; subsequent
+      // setups must preserve s_dot so multi-segment runs continue
+      // from the previous physical state.
+      if (!spin_initialized) {
+        s_dot[i][0] = 0.0;
+        s_dot[i][1] = 0.0;
+        s_dot[i][2] = 0.0;
+      }
 
+      // s_mass[i] = m[type[i]]/force->ftm2v * mass;
+      s_mass[i] = m[type[i]] * mass;
+      // s_mass[i] = 0.00275;
+  }
+  MPI_Allreduce(&s_dof,&spin_dof,1,MPI_INT,MPI_SUM,world);
+
+  // ============================================================
+  // Random initialization of spin velocities — first setup only.
+  // Skipped on subsequent run commands so that the dynamical state
+  // (s_dot) propagates unchanged across run boundaries.
+  // ============================================================
+  if (!spin_initialized) {
+
+  // spin velocity create
+  double vx, vy, vz, factor;
+  double cur_t = 0;
+  RanPark *random = nullptr;
+  random = new RanPark(lmp,rands);
+  std::cout << "rands" << rands<< std::endl;
+  int tmp_sp_dof = 0;
+  for (int jj = 1; jj<types; jj++){
+    tmp_sp_dof = 0;
+    for (int i = 0; i<nlocal; i++) {
+      if (is_spin[i] and type[i] == jj) {
+      vx = random->gaussian();
+      vy = random->gaussian();
+      vz = random->gaussian();
+      factor = 0.5; // /sqrt(s_mass[i]);
+      s_dot[i][0] = vx*factor;
+      s_dot[i][1] = vy*factor;
+      s_dot[i][2] = vz*factor;
+      tmp_sp_dof += 3;
+      }
+    }
+    std::cout << " " <<std::endl;
+    // remove angular momenta
+    double v_cm[3] = {0.0, 0.0, 0.0};
+    /*
+    for (int i = 0; i < nlocal; i++) {
+        v_cm[0] += s_mass[i] * s_dot[i][0];
+        v_cm[1] += s_mass[i] * s_dot[i][1];
+        v_cm[2] += s_mass[i] * s_dot[i][2];
+    }
+
+    v_cm[0] /= nlocal;
+    v_cm[1] /= nlocal;
+    v_cm[2] /= nlocal;
+
+    for (int i = 0; i < nlocal; i++) {
+	if (is_spin[i]) {
+        s_dot[i][0] -= v_cm[0] / s_mass[i];
+        s_dot[i][1] -= v_cm[1] / s_mass[i];
+        s_dot[i][2] -= v_cm[2] / s_mass[i];
+	}
+    }
+    */
+    // angular momenta rotation zero
+    double L[3] = {0.0, 0.0, 0.0};
+    /*
+    for (int i = 0; i < nlocal; i++) {
+	if (is_spin[i]) {
+        L[0] += s_mass[i] * (sp[i][1]*sp[i][3] * s_dot[i][2] - sp[i][2]*sp[i][3] * s_dot[i][1]);
+        L[1] += s_mass[i] * (sp[i][2]*sp[i][3] * s_dot[i][0] - sp[i][0]*sp[i][3] * s_dot[i][2]);
+        L[2] += s_mass[i] * (sp[i][0]*sp[i][3] * s_dot[i][1] - sp[i][1]*sp[i][3] * s_dot[i][0]);
+    
+	}
+    }
+    */
+    cur_t = 0.0;
+    for (int i = 0; i < nlocal; i++) {
+      if (is_spin[i] and type[i] == jj) {
+        s_dot[i][0] -= (sp[i][1]*sp[i][3] * L[2] - sp[i][2]*sp[i][3] * L[1]) / (s_mass[i] * nlocal);
+        s_dot[i][1] -= (sp[i][2]*sp[i][3] * L[0] - sp[i][0]*sp[i][3] * L[2]) / (s_mass[i] * nlocal);
+        s_dot[i][2] -= (sp[i][0]*sp[i][3] * L[1] - sp[i][1]*sp[i][3] * L[0]) / (s_mass[i] * nlocal);
+        cur_t += s_mass[i] * (s_dot[i][0] * s_dot[i][0] + s_dot[i][1] * s_dot[i][1] + s_dot[i][2] * s_dot[i][2]);
+    
+      }
+    }
+
+
+
+    std::cout << cur_t << std::endl;
+    std::cout << "lattice dof: " << temperature->dof << std::endl;
+    std::cout << "spin    dof: " << spin_dof << std::endl;
+    std::cout << force->boltz << std::endl;
+    if (tmp_sp_dof != 0)
+        cur_t /= (tmp_sp_dof * force->boltz)/force->mvv2e;
+    std::cout << "Old SPIN T: " << cur_t << std::endl; 
+
+    double rescale = 1.0;
+    if (cur_t != 0)
+        rescale = sqrt(t_start/cur_t);
+    cur_t = 0.0;
+    for (int i = 0; i<nlocal; i++) {
+      if (is_spin[i] and type[i] == jj) {
+      s_dot[i][0] *= rescale;
+      s_dot[i][1] *= rescale;;
+      s_dot[i][2] *= rescale;;
+      cur_t += s_mass[i] * (s_dot[i][0] * s_dot[i][0] + s_dot[i][1] * s_dot[i][1] + s_dot[i][2] * s_dot[i][2]);
+      }
+    }
+    
+    std::cout << cur_t << std::endl;
+    if (tmp_sp_dof != 0)
+        cur_t /= (tmp_sp_dof * force->boltz)/force->mvv2e;
+    std::cout << "New SPIN T: " << cur_t <<" "<<tmp_sp_dof<< std::endl; 
+  }
+
+    // Free the temporary RNG (was leaking on every setup before)
+    delete random;
+
+    // Mark spin velocities as initialized so subsequent run commands
+    // do not overwrite the propagated dynamical state.
+    spin_initialized = 1;
+
+    std::cout << "init spin velocity (first setup only): ";
+    double **s = atom->s_real;
+  for (int i=0; i<nlocal; i++) {
+    std::cout << i << " ";
+    for (int j=0; j<3; j++){ 
+      s[i][j] = sp[i][j] * sp[i][3];
+      std::cout <<std::setprecision(16)<< s_dot[i][j] << " ";
+    }
+    std::cout << std::endl;
+  }
+
+  } else {
+    // Subsequent setups: do NOT touch s_dot. Only re-sync s_real
+    // from the current sp (in case sp was modified by integrators
+    // since the last step).
+    double **s = atom->s_real;
+    for (int i=0; i<nlocal; i++) {
+      for (int j=0; j<3; j++) {
+        s[i][j] = sp[i][j] * sp[i][3];
+      }
+    }
+    if (comm->me == 0) {
+      std::cout << "Spin velocities already initialized; "
+                << "preserving dynamical state across run." << std::endl;
+    }
+  }
+  // ============================================================
+  // End of spin-velocity initialization block.
+  // ============================================================
+
+  double **v = atom->v;
+  // double *m = atom->mass;
+  int *typ = atom->type;
+  /*
+  for (int i=0; i<nlocal; i++) {
+	  std::cout << i << " :  "<< typ[i]-1 << std::endl;
+  }
+  */
   // t_target is needed by NVT and NPT in compute_scalar()
   // If no thermostat or using fix nphug,
   // t_target must be defined by other means.
@@ -803,8 +1048,18 @@ void FixNH::setup(int /*vflag*/)
     }
   }
 
-  // masses and initial forces on barostat variables
+  // spin
+  if (tstat_spin_flag) {
+    etas_mass[0] = spin_dof * boltz * t_target / (t_freq*t_freq);
+    for (int ich = 1; ich < mtchain; ich++)
+      etas_mass[ich] = boltz * t_target / (t_freq*t_freq);
+    for (int ich = 1; ich < mtchain; ich++) {
+      etas_dotdot[ich] = (etas_mass[ich-1]*etas_dot[ich-1]*etas_dot[ich-1] -
+                         boltz * t_target) / etas_mass[ich];
+    }
+  }
 
+  // masses and initial forces on barostat variables
   if (pstat_flag) {
     double kt = boltz * t_target;
     double nkt = (atom->natoms + 1) * kt;
@@ -842,9 +1097,13 @@ void FixNH::initial_integrate(int /*vflag*/)
 
   if (pstat_flag && mpchain) nhc_press_integrate();
 
+  // update etas_dot
+
+  if (tstat_spin_flag) nhc_spin_integrate(); // need to add
+
   // update eta_dot
 
-  if (tstat_flag) {
+  if (lattice_flag) {
     compute_temp_target();
     nhc_temp_integrate();
   }
@@ -871,13 +1130,21 @@ void FixNH::initial_integrate(int /*vflag*/)
     nh_v_press();
   }
 
-  nve_v();
+  // update v_s
+
+  if (tstat_spin_flag) nve_v_spin(); // need to add
+
+  if (lattice_flag) nve_v();
 
   // remap simulation box by 1/2 step
 
   if (pstat_flag) remap();
 
-  nve_x();
+  // update S by full step
+
+  if (tstat_spin_flag) nve_spin(); // need to add
+
+  if (lattice_flag) nve_x();
 
   // remap simulation box by 1/2 step
   // redo KSpace coeffs since volume has changed
@@ -894,7 +1161,11 @@ void FixNH::initial_integrate(int /*vflag*/)
 
 void FixNH::final_integrate()
 {
-  nve_v();
+  if (lattice_flag) nve_v();
+
+  // update v_s
+
+  if (tstat_spin_flag) nve_v_spin(); // need to add
 
   // re-compute temp before nh_v_press()
   // only needed for temperature computes with BIAS on reneighboring steps:
@@ -931,8 +1202,8 @@ void FixNH::final_integrate()
 
   // update eta_dot
   // update eta_press_dot
-
-  if (tstat_flag) nhc_temp_integrate();
+  if (lattice_flag) nhc_temp_integrate();
+  if (tstat_spin_flag) nhc_spin_integrate();
   if (pstat_flag && mpchain) nhc_press_integrate();
 }
 
@@ -1479,11 +1750,49 @@ double FixNH::compute_scalar()
   //       Q_1 = L*k*T/t_freq^2
   //       Q_k = k*T/t_freq^2, k > 1
 
-  if (tstat_flag) {
+
+  if (lattice_flag) {
     energy += ke_target * eta[0] + 0.5*eta_mass[0]*eta_dot[0]*eta_dot[0];
     for (ich = 1; ich < mtchain; ich++)
       energy += kt * eta[ich] + 0.5*eta_mass[ich]*eta_dot[ich]*eta_dot[ich];
   }
+  // spin test
+  if (tstat_spin_flag) {
+    energy += ke_target_spin * etas[0] + 0.5*etas_mass[0]*etas_dot[0]*etas_dot[0];
+    for (ich = 1; ich < mtchain; ich++) {
+      energy += kt * etas[ich] + 0.5*etas_mass[ich]*etas_dot[ich]*etas_dot[ich];
+    }
+    int nlocal = atom->nlocal;
+    double **s_dot = atom->v_s;
+    double s_ke = 0.0;
+    double r_ke = 0.0;
+    int *type = atom->type;
+    double **v = atom->v;
+    double *mass = atom->mass;
+    double *s_mass = atom->s_mass;
+    for (int i = 0; i < nlocal; i++) {
+      s_ke += 0.5 * s_mass[i] * (s_dot[i][0] * s_dot[i][0] + s_dot[i][1] * s_dot[i][1] + s_dot[i][2] * s_dot[i][2]);
+      r_ke += 0.5 * mass[type[i]]*(v[i][0] * v[i][0] + v[i][1] * v[i][1] + v[i][2] * v[i][2]);
+    }
+    r_ke *= force->mvv2e;
+    s_ke *= force->mvv2e;
+    MPI_Allreduce(&s_ke,&s_ke_all,1,MPI_DOUBLE,MPI_SUM,world);
+    MPI_Allreduce(&r_ke,&r_ke_all,1,MPI_DOUBLE,MPI_SUM,world);
+    energy += s_ke_all;
+    std::cout << "ke: " << r_ke_all << " ske: " << s_ke_all << std::endl;
+  }
+  /*
+  int *tag = atom->tag;
+  double **f = atom->f;
+  double **x = atom->x;
+  double **s = atom->s_real;
+  double **m = atom->fm;
+  int nlocal = atom->nlocal;
+  for (int i=0; i<nlocal; i++) {
+    if (tag[i] == 1) std::cout << "idxxx: " << i << " x: " << x[i][0] << " " <<  x[i][1] << " " << x[i][2] << " f: " << f[i][0] << " " <<  f[i][1] << " " << f[i][2] << " s: " << s[i][0] << " " <<  s[i][1] << " " << s[i][2] << " fm: " << m[i][0] << " " <<  m[i][1] << " " << m[i][2] << std::endl;
+  }
+  */
+
 
   // barostat energy is equivalent to Eq. (8) in
   // Martyna, Tuckerman, Tobias, Klein, Mol Phys, 87, 1117
@@ -1835,6 +2144,86 @@ void FixNH::nhc_temp_integrate()
 }
 
 /* ----------------------------------------------------------------------
+   perform half-step update of spin chain thermostat variables
+------------------------------------------------------------------------- */
+
+void FixNH::nhc_spin_integrate()
+{
+  int ich;
+  double expfac;
+  // spin for spin kinetic energy
+  int nlocal = atom->nlocal;
+  double *s_mass = atom->s_mass;
+  double **s_dot = atom->v_s;
+  double s_ke = 0.0;
+
+  // int rank, size;
+  // MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+  double **s = atom->s_real;
+  double **sp = atom->sp;
+  for (int i = 0; i < nlocal; i++) {
+    s_ke += s_mass[i] * (s_dot[i][0] * s_dot[i][0] + s_dot[i][1] * s_dot[i][1] + s_dot[i][2] * s_dot[i][2]);
+  }
+  s_ke *= force->mvv2e;
+  MPI_Allreduce(&s_ke,&s_ke_all,1,MPI_DOUBLE,MPI_SUM,world);
+
+  if (etas_mass_flag) {
+    // spin
+    etas_mass[0] = (spin_dof) * boltz * t_target / (t_freq*t_freq);
+    for (ich = 1; ich < mtchain; ich++)
+      etas_mass[ich] = boltz * t_target / (t_freq*t_freq);
+  }
+  // spin 
+  if (etas_mass[0] > 0.0)
+    etas_dotdot[0] = (s_ke_all - ke_target_spin)/etas_mass[0]; // G1
+  else etas_dotdot[0] = 0.0;
+
+  double ncfac = 1.0/nc_tchain;
+  for (int iloop = 0; iloop < nc_tchain; iloop++) {
+    for (ich = mtchain-1; ich > 0; ich--) {
+      expfac = exp(-ncfac*dt8*etas_dot[ich+1]);
+      etas_dot[ich] *= expfac;
+      etas_dot[ich] += etas_dotdot[ich] * ncfac*dt4;
+      etas_dot[ich] *= tdrag_factor; // tdrag_factor for? default 1
+      etas_dot[ich] *= expfac;
+    }
+
+    expfac = exp(-ncfac*dt8*etas_dot[1]);
+    etas_dot[0] *= expfac;
+    etas_dot[0] += etas_dotdot[0] * ncfac*dt4;
+    etas_dot[0] *= tdrag_factor;
+    etas_dot[0] *= expfac;
+
+    factor_eta = exp(-ncfac*dthalf*etas_dot[0]);
+    nh_vs_temp();
+
+    // spin 
+    s_ke_all *= factor_eta*factor_eta;
+
+    if (etas_mass[0] > 0.0)
+      // spin 
+      etas_dotdot[0] = (s_ke_all - ke_target_spin)/etas_mass[0];
+    else etas_dotdot[0] = 0.0;
+
+    for (ich = 0; ich < mtchain; ich++)
+      etas[ich] += ncfac*dthalf*etas_dot[ich];
+
+    etas_dot[0] *= expfac;
+    etas_dot[0] += etas_dotdot[0] * ncfac*dt4;
+    etas_dot[0] *= expfac;
+
+    for (ich = 1; ich < mtchain; ich++) {
+      expfac = exp(-ncfac*dt8*etas_dot[ich+1]);
+      etas_dot[ich] *= expfac;
+      etas_dotdot[ich] = (etas_mass[ich-1]*etas_dot[ich-1]*etas_dot[ich-1]
+                         - boltz * t_target)/etas_mass[ich];
+      etas_dot[ich] += etas_dotdot[ich] * ncfac*dt4;
+      etas_dot[ich] *= expfac;
+    }
+  }
+}
+
+/* ----------------------------------------------------------------------
    perform half-step update of chain thermostat variables for barostat
    scale barostat velocities
 ------------------------------------------------------------------------- */
@@ -2037,6 +2426,48 @@ void FixNH::nve_v()
 }
 
 /* ----------------------------------------------------------------------
+   perform half-step update of spin velocities
+-----------------------------------------------------------------------*/
+
+void FixNH::nve_v_spin()
+{
+  double dtfm;
+  double **s_dot = atom->v_s;
+  double **fm = atom->fm;
+  double *s_mass = atom->s_mass;
+  int *mask = atom->mask;
+  int nlocal = atom->nlocal;
+  if (igroup == atom->firstgroup) nlocal = atom->nfirst;
+  double *is_spin = atom->is_spin;
+
+  if (s_mass) {
+    for (int i = 0; i < nlocal; i++) {
+      if (mask[i] & groupbit) {
+        // spin
+        if (is_spin[i]) {
+          dtfm = dtf / s_mass[i];
+          s_dot[i][0] += dtfm*fm[i][0];
+          s_dot[i][1] += dtfm*fm[i][1];
+          s_dot[i][2] += dtfm*fm[i][2];
+        }
+      }
+    }
+  } else {
+    for (int i = 0; i < nlocal; i++) {
+      if (mask[i] & groupbit) {
+        // spin
+        if (is_spin[i]) {
+          dtfm = dtf / s_mass[i];
+          s_dot[i][0] += dtfm*fm[i][0];
+          s_dot[i][1] += dtfm*fm[i][1];
+          s_dot[i][2] += dtfm*fm[i][2];
+        }
+      }
+    }
+  }
+}
+
+/* ----------------------------------------------------------------------
    perform full-step update of positions
 -----------------------------------------------------------------------*/
 
@@ -2055,6 +2486,43 @@ void FixNH::nve_x()
       x[i][0] += dtv * v[i][0];
       x[i][1] += dtv * v[i][1];
       x[i][2] += dtv * v[i][2];
+    }
+  }
+  // std::cout << "s: " << s[0][0] << " " << s[0][1] << std::endl;
+}
+
+/* ----------------------------------------------------------------------
+   perform full-step update of spin
+-----------------------------------------------------------------------*/
+
+void FixNH::nve_spin()
+{
+  double **s = atom->s_real;
+  double **sp = atom->sp;
+  double **s_dot = atom->v_s;
+  int *mask = atom->mask;
+  int nlocal = atom->nlocal;
+  double *is_spin = atom->is_spin;
+  if (igroup == atom->firstgroup) nlocal = atom->nfirst;
+
+  // s update by 1/2 step only for atoms in group
+
+  for (int i = 0; i < nlocal; i++) {
+    if (mask[i] & groupbit) {
+      // spin
+      if (is_spin[i]) {
+        s[i][0] += dtv * s_dot[i][0];
+        s[i][1] += dtv * s_dot[i][1];
+        s[i][2] += dtv * s_dot[i][2];
+      }
+    }
+  }
+
+  for (int i=0; i<nlocal; i++) {
+    if (is_spin[i]) {
+      sp[i][3] = std::sqrt(s[i][0]*s[i][0] + s[i][1]*s[i][1] + s[i][2]*s[i][2]);
+      for (int j=0; j<3; j++) 
+        sp[i][j] = s[i][j]/sp[i][3];
     }
   }
 }
@@ -2076,7 +2544,7 @@ void FixNH::nh_v_temp()
         v[i][0] *= factor_eta;
         v[i][1] *= factor_eta;
         v[i][2] *= factor_eta;
-      }
+      }	
     }
   } else if (which == BIAS) {
     for (int i = 0; i < nlocal; i++) {
@@ -2090,6 +2558,32 @@ void FixNH::nh_v_temp()
     }
   }
 }
+
+/* ----------------------------------------------------------------------
+   perform half-step thermostat scaling of velocities
+-----------------------------------------------------------------------*/
+
+void FixNH::nh_vs_temp()
+{
+  double **s_dot = atom->v_s;
+  int *mask = atom->mask;
+  int nlocal = atom->nlocal;
+  double *is_spin = atom->is_spin;
+  if (igroup == atom->firstgroup) nlocal = atom->nfirst;
+
+
+  for (int i = 0; i < nlocal; i++) {
+    if (mask[i] & groupbit) {
+      if (is_spin[i]) {
+          s_dot[i][0] *= factor_eta;
+          s_dot[i][1] *= factor_eta;
+          s_dot[i][2] *= factor_eta;
+      }
+    }
+  }
+
+}
+
 
 /* ----------------------------------------------------------------------
    compute sigma tensor
@@ -2225,6 +2719,8 @@ void FixNH::compute_temp_target()
 
   t_target = t_start + delta * (t_stop-t_start);
   ke_target = tdof * boltz * t_target;
+  // spin
+  ke_target_spin = spin_dof * boltz * t_target;
 }
 
 /* ----------------------------------------------------------------------

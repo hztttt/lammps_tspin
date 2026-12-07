@@ -25,6 +25,7 @@
 #include "fix_nve_spin.h"
 
 #include "atom.h"
+#include "atom_vec.h"
 #include "citeme.h"
 #include "comm.h"
 #include "domain.h"
@@ -35,11 +36,18 @@
 #include "force.h"
 #include "memory.h"
 #include "modify.h"
+#include "neighbor.h"
 #include "pair_hybrid.h"
 #include "pair_spin.h"
 #include "update.h"
 
+#include <iostream>
+#include <vector>
+#include <cmath>
 #include <cstring>
+#include <algorithm>
+#include <random>
+#include <ctime>
 
 using namespace LAMMPS_NS;
 using namespace FixConst;
@@ -98,22 +106,41 @@ FixNVESpin::FixNVESpin(LAMMPS *lmp, int narg, char **arg) :
   } else error->all(FLERR,"Illegal fix/nve/spin command");
 
   // defining lattice_flag
-
   // changing the lattice option, from (yes,no) -> (moving,frozen)
   // for now, (yes,no) still works (to avoid user's confusions).
 
   int iarg = 3;
   while (iarg < narg) {
-    if (strcmp(arg[iarg],"lattice") == 0) {
-      if (iarg+2 > narg) error->all(FLERR,"Illegal fix/nve/spin command");
-      const std::string latarg = arg[iarg+1];
-      if ((latarg == "no") || (latarg == "off") || (latarg == "false") || (latarg == "frozen"))
-        lattice_flag = 0;
-      else if ((latarg == "yes") || (latarg == "on") || (latarg == "true") || (latarg == "moving"))
-        lattice_flag = 1;
-      else error->all(FLERR,"Illegal fix/nve/spin command");
+    if (strcmp(arg[iarg],"cutoff") == 0) {
+      if (iarg+2 > narg) error->all(FLERR,"Illegal fix/nve/spin command, error in cutoff parameter");
+      cutoff_dp = utils::numeric(FLERR,arg[iarg+1],false,lmp);
       iarg += 2;
-    } else error->all(FLERR,"Illegal fix/nve/spin command");
+    } else error->all(FLERR,"Illegal fix/nve/spin command, lack of cutoff from dp model");
+    if (strcmp(arg[iarg],"rotate") == 0) {
+      if (iarg+2 > narg) error->all(FLERR,"Illegal fix/nve/spin command, error in max rotate parameter");
+      rotate_max = utils::numeric(FLERR,arg[iarg+1],false,lmp);
+      iarg += 2;
+    } else error->all(FLERR,"Illegal fix/nve/spin command, lack of max rotate");
+    if (strcmp(arg[iarg],"canting") == 0) {
+      if (iarg+2 > narg) error->all(FLERR,"Illegal fix/nve/spin command, error in max canting parameter");
+      canting_max = utils::numeric(FLERR,arg[iarg+1],false,lmp);
+      iarg += 2;
+    } else error->all(FLERR,"Illegal fix/nve/spin command, lack of max canting");
+    if (strcmp(arg[iarg],"modulus") == 0) {
+      if (iarg+2 > narg) error->all(FLERR,"Illegal fix/nve/spin command, error in max modulus fluctuation parameter");
+      modulus_max = utils::numeric(FLERR,arg[iarg+1],false,lmp);
+      iarg += 2;
+    } else error->all(FLERR,"Illegal fix/nve/spin command, lack of max modulus fluctuation");
+    if (strcmp(arg[iarg],"ground") == 0) {
+      if (iarg+2 > narg) error->all(FLERR,"Illegal fix/nve/spin command, error in spin ground modulus parameter");
+      modulus_ground = utils::numeric(FLERR,arg[iarg+1],false,lmp);
+      iarg += 2;
+    } else error->all(FLERR,"Illegal fix/nve/spin command, lack of spin ground modulus");
+    if (strcmp(arg[iarg],"temp") == 0) {
+      if (iarg+2 > narg) error->all(FLERR,"Illegal fix/nve/spin command, error in spin temperature parameter");
+      spin_temp = utils::numeric(FLERR,arg[iarg+1],false,lmp);
+      iarg += 2;
+    } else error->all(FLERR,"Illegal fix/nve/spin command, lack of spin temperature");
   }
 
   // check if the atom/spin style is defined
@@ -325,13 +352,14 @@ void FixNVESpin::init()
 
 /* ---------------------------------------------------------------------- */
 
-void FixNVESpin::initial_integrate(int /*vflag*/)
+void FixNVESpin::initial_integrate(int extend_vflag)
 {
   double dtfm;
-
+  
   double **x = atom->x;
   double **v = atom->v;
   double **f = atom->f;
+  double **sp = atom->sp;
   double *rmass = atom->rmass;
   double *mass = atom->mass;
   int nlocal = atom->nlocal;
@@ -339,114 +367,194 @@ void FixNVESpin::initial_integrate(int /*vflag*/)
   int *type = atom->type;
   int *mask = atom->mask;
 
-  // update half v for all atoms
+  // divide extend_vflag into true eflag and vflag
+  int eflag = extend_vflag / 10 ;
+  int vflag = extend_vflag % 10 ;
 
-  if (lattice_flag) {
-    for (int i = 0; i < nlocal; i++) {
-      if (mask[i] & groupbit) {
-        if (rmass) dtfm = dtf / rmass[i];
-        else dtfm = dtf / mass[type[i]];
-        v[i][0] += dtfm * f[i][0];
-        v[i][1] += dtfm * f[i][1];
-        v[i][2] += dtfm * f[i][2];
+  // count non-zero spin and broadcast to all processes
+  std::vector<int> sp_idx;
+  for (int i = 0; i < nlocal; i++) {
+    if (mask[i] & groupbit & sp[i][3] != 0.0) 
+      sp_idx.push_back(i);
+  }
+  int sp_count = sp_idx.size();
+  std::vector<double> sp_bak(sp_count * 4);
+  
+  // generate random number between [0, 1]
+  std::uniform_real_distribution<> distrib(0, 1);
+  beta = 1.0 / (force->boltz * spin_temp);
+  
+  // generate shuffled perturb chain
+  std::vector<int> perturb_chain(sp_idx);
+  auto rng = std::default_random_engine {};
+  if (sector_flag) {
+    MPI_Reduce(&sp_count, &nperturb, 1, MPI_INT, MPI_MAX, 0, world);
+    MPI_Bcast(&nperturb, 1, MPI_INT, 0, world);
+    std::shuffle(std::begin(perturb_chain), std::end(perturb_chain), rng);
+    std::vector<int> perturb_chain_padding(perturb_chain.begin(), perturb_chain.begin()+nperturb-sp_count);
+    perturb_chain.insert(perturb_chain.end(), perturb_chain_padding.begin(), perturb_chain_padding.end());
+  }
+  else {
+    nperturb = sp_count;
+    std::shuffle(std::begin(perturb_chain), std::end(perturb_chain), rng);
+  }
+
+  // apply random MC sampling to non-zero spin
+  double ener_last = ComputeForceDP(eflag, vflag);
+  MPI_Reduce(&ener_last, &total_ener_last, 1, MPI_DOUBLE, MPI_SUM, 0, world);
+  MPI_Bcast(&total_ener_last, 1, MPI_DOUBLE, 0, world);
+  for (int k = 0; k < nperturb; ++k) {
+    // copy last frame of non-zero spin
+    for (int i = 0; i < sp_count; ++i) {
+      for (int j = 0; j < 4; ++j) {
+        sp_bak[i * 4 + j] = sp[sp_idx[i]][j];
+      }
+    }
+    // apply random perturbation
+    perturb_single_spin(k, sp_idx, perturb_chain);
+    double ener_current = ComputeForceDP(eflag, vflag);
+    MPI_Reduce(&ener_current, &total_ener_current, 1, MPI_DOUBLE, MPI_SUM, 0, world);
+    MPI_Bcast(&total_ener_current, 1, MPI_DOUBLE, 0, world);
+    // metropolis
+    std::random_device seed;
+    std::mt19937 engine(seed());
+    double random_number = distrib(engine);
+    MPI_Bcast(&random_number, 1, MPI_DOUBLE, 0, world);
+    if (total_ener_current < total_ener_last) {
+      total_ener_last = total_ener_current;
+    } else if (random_number < exp(beta * (total_ener_last - total_ener_current))) {
+      total_ener_last = total_ener_current;
+    } else {
+      for (int i = 0; i < sp_count; ++i) {
+        for(int j = 0; j < 4; ++j) {
+          sp[sp_idx[i]][j] = sp_bak[i * 4 + j];
+        }
       }
     }
   }
+}
 
-  // update half s for all atoms
+/* ----------------------------------------------------------------------
+------------------------------------------------------------------------- */
 
-  if (sector_flag) {                            // sectoring seq. update
-    for (int j = 0; j < nsectors; j++) {        // advance quarter s for nlocal
-      comm->forward_comm();
-      int i = stack_foot[j];
-      while (i >= 0) {
-        if (mask[i] & groupbit) {
-          ComputeInteractionsSpin(i);
-          AdvanceSingleSpin(i);
-          i = forward_stacks[i];
-        }
-      }
-    }
-    for (int j = nsectors-1; j >= 0; j--) {     // advance quarter s for nlocal
-      comm->forward_comm();
-      int i = stack_head[j];
-      while (i >= 0) {
-        if (mask[i] & groupbit) {
-          ComputeInteractionsSpin(i);
-          AdvanceSingleSpin(i);
-          i = backward_stacks[i];
-        }
-      }
-    }
-  } else if (sector_flag == 0) {                // serial seq. update
-    comm->forward_comm();                       // comm. positions of ghost atoms
-    for (int i = 0; i < nlocal; i++) {           // advance quarter s for nlocal
-      if (mask[i] & groupbit) {
-        ComputeInteractionsSpin(i);
-        AdvanceSingleSpin(i);
-      }
-    }
-    for (int i = nlocal-1; i >= 0; i--) {        // advance quarter s for nlocal
-      if (mask[i] & groupbit) {
-        ComputeInteractionsSpin(i);
-        AdvanceSingleSpin(i);
-      }
-    }
-  } else error->all(FLERR,"Illegal fix nve/spin command");
+void FixNVESpin::perturb_single_spin(int perturb_idx, 
+                                     std::vector<int>& sp_idx,
+                                     std::vector<int>& perturb_chain)
+{
+  double **sp = atom->sp;
+  int sp_count = sp_idx.size();
+  std::vector<double> sp_rotate(sp_count * 3);
+  std::random_device seed;
+  srand(seed());
 
-  // update x for all particles
+  // apply global random rotation to all spin 
+  std::vector<double> rotate_axis(3);
+  double rotate_angle;
+  std::vector<double> cross_prod(3);
+  double dot_prod;
+  while (true) {
+    double axis_cos_theta = 1.0 - 2.0 * (rand() % 1000) / (1000.0);
+    double axis_sin_theta = sqrt(1 - axis_cos_theta * axis_cos_theta);
+    double axis_phi = 2 * M_PI * (rand() % 1000) / (1000.0);
+    rotate_axis[0] = axis_sin_theta * cos(axis_phi);
+    rotate_axis[1] = axis_sin_theta * sin(axis_phi);
+    rotate_axis[2] = axis_cos_theta;
+    rotate_angle = rand() % 360 * (M_PI / 180.0);
+    // calculate cross product
+    cross_prod[0] = rotate_axis[1] * sp[sp_idx[0]][2] - rotate_axis[2] * sp[sp_idx[0]][1];
+    cross_prod[1] = rotate_axis[2] * sp[sp_idx[0]][0] - rotate_axis[0] * sp[sp_idx[0]][2];
+    cross_prod[2] = rotate_axis[0] * sp[sp_idx[0]][1] - rotate_axis[1] * sp[sp_idx[0]][0];
+    // calculate dot product
+    dot_prod = rotate_axis[0] * sp[sp_idx[0]][0] + 
+               rotate_axis[1] * sp[sp_idx[0]][1] + 
+               rotate_axis[2] * sp[sp_idx[0]][2];
+    sp_rotate[0] = cos(rotate_angle) * sp[sp_idx[0]][0] + 
+                   sin(rotate_angle) * cross_prod[0] +
+                   (1 - cos(rotate_angle)) * dot_prod * rotate_axis[0];
+    sp_rotate[1] = cos(rotate_angle) * sp[sp_idx[0]][1] + 
+                   sin(rotate_angle) * cross_prod[1] +
+                   (1 - cos(rotate_angle)) * dot_prod * rotate_axis[1];
+    sp_rotate[2] = cos(rotate_angle) * sp[sp_idx[0]][2] + 
+                   sin(rotate_angle) * cross_prod[2] +
+                   (1 - cos(rotate_angle)) * dot_prod * rotate_axis[2];
+    double angle = sp_rotate[0] * sp[sp_idx[0]][0] + 
+                   sp_rotate[1] * sp[sp_idx[0]][1] + 
+                   sp_rotate[2] * sp[sp_idx[0]][2];
+    if (angle > 1.0)  
+      angle = 1.0;
+    else if (angle < -1.0)  
+      angle = -1.0;
+    angle = acos(angle) * 180.0 / M_PI;
+    if (angle <= rotate_max)  
+      break;
+  }
 
-  if (lattice_flag) {
-    for (int i = 0; i < nlocal; i++) {
-      if (mask[i] & groupbit) {
-        x[i][0] += dtv * v[i][0];
-        x[i][1] += dtv * v[i][1];
-        x[i][2] += dtv * v[i][2];
-      }
+  // Unify the rotate axis and angle for all processes
+  double *global_rotate_axis = (double*)malloc(3*sizeof(double));
+  double global_rotate_angle;
+  for (int d = 0; d < 3; ++d) {
+    global_rotate_axis[d] = rotate_axis[d];
+  }
+  global_rotate_angle = rotate_angle;
+  if (sector_flag) {
+    MPI_Bcast(global_rotate_axis, 3, MPI_DOUBLE, 0, world);
+    MPI_Bcast(&global_rotate_angle, 1, MPI_DOUBLE, 0, world);
+  }
+
+  // rotate all non-zero spins around the global rotate axis
+  for (int i = 0; i < sp_count; ++i) {
+    cross_prod[0] = global_rotate_axis[1] * sp[sp_idx[i]][2] - global_rotate_axis[2] * sp[sp_idx[i]][1];
+    cross_prod[1] = global_rotate_axis[2] * sp[sp_idx[i]][0] - global_rotate_axis[0] * sp[sp_idx[i]][2];
+    cross_prod[2] = global_rotate_axis[0] * sp[sp_idx[i]][1] - global_rotate_axis[1] * sp[sp_idx[i]][0];
+    dot_prod = global_rotate_axis[0] * sp[sp_idx[i]][0] + 
+               global_rotate_axis[1] * sp[sp_idx[i]][1] + 
+               global_rotate_axis[2] * sp[sp_idx[i]][2];
+    sp_rotate[i * 3 + 0] = cos(global_rotate_angle) * sp[sp_idx[i]][0] + 
+                           sin(global_rotate_angle) * cross_prod[0] +
+                           (1 - cos(global_rotate_angle)) * dot_prod * global_rotate_axis[0];
+    sp_rotate[i * 3 + 1] = cos(global_rotate_angle) * sp[sp_idx[i]][1] + 
+                           sin(global_rotate_angle) * cross_prod[1] +
+                           (1 - cos(global_rotate_angle)) * dot_prod * global_rotate_axis[1];
+    sp_rotate[i * 3 + 2] = cos(global_rotate_angle) * sp[sp_idx[i]][2] + 
+                           sin(global_rotate_angle) * cross_prod[2] +
+                           (1 - cos(global_rotate_angle)) * dot_prod * global_rotate_axis[2];
+  }
+  for (int i = 0; i < sp_count; ++i) {
+    for (int j = 0; j < 3; ++j) {
+      sp[sp_idx[i]][j] = sp_rotate[i * 3 + j];
     }
   }
 
-  // update half s for all particles
+  // apply random spin modulus fluctuation
+  std::mt19937 modulus(seed());
+  std::normal_distribution<double> fluctuate(modulus_ground, modulus_max/2.0);
+  sp[perturb_chain[perturb_idx]][3] = fluctuate(modulus);
 
-  if (sector_flag) {                            // sectoring seq. update
-    for (int j = 0; j < nsectors; j++) {        // advance quarter s for nlocal
-      comm->forward_comm();
-      int i = stack_foot[j];
-      while (i >= 0) {
-        if (mask[i] & groupbit) {
-          ComputeInteractionsSpin(i);
-          AdvanceSingleSpin(i);
-          i = forward_stacks[i];
-        }
-      }
-    }
-    for (int j = nsectors-1; j >= 0; j--) {     // advance quarter s for nlocal
-      comm->forward_comm();
-      int i = stack_head[j];
-      while (i >= 0) {
-        if (mask[i] & groupbit) {
-          ComputeInteractionsSpin(i);
-          AdvanceSingleSpin(i);
-          i = backward_stacks[i];
-        }
-      }
-    }
-  } else if (sector_flag == 0) {                // serial seq. update
-    comm->forward_comm();                       // comm. positions of ghost atoms
-    for (int i = 0; i < nlocal; i++) {           // advance quarter s for nlocal-1
-      if (mask[i] & groupbit) {
-        ComputeInteractionsSpin(i);
-        AdvanceSingleSpin(i);
-      }
-    }
-    for (int i = nlocal-1; i >= 0; i--) {        // advance quarter s for nlocal-1
-      if (mask[i] & groupbit) {
-        ComputeInteractionsSpin(i);
-        AdvanceSingleSpin(i);
-      }
-    }
-  } else error->all(FLERR,"Illegal fix nve/spin command");
+  // apply random spin canting
+  std::vector<double> sp_canting(3);
+  while (true) {
+    double canting_cos_theta = 1.0 - 2.0 * (rand() % 1000) / (1000.0);
+    double canting_sin_theta = sqrt(1 - canting_cos_theta * canting_cos_theta);
+    double canting_phi = 2 * M_PI * (rand() % 1000) / (1000.0);
+    sp_canting[0] = canting_sin_theta * cos(canting_phi);
+    sp_canting[1] = canting_sin_theta * sin(canting_phi);
+    sp_canting[2] = canting_cos_theta;
+    double angle = sp[perturb_chain[perturb_idx]][0] * sp_canting[0] + 
+                   sp[perturb_chain[perturb_idx]][1] * sp_canting[1] + 
+                   sp[perturb_chain[perturb_idx]][2] * sp_canting[2];
+    if (angle > 1.0)
+      angle = 1.0;
+    else if (angle < -1.0)
+      angle = -1.0;
+    angle = acos(angle) * 180.0 / M_PI;
+    if (angle <= canting_max)
+      break;
+  }
+  for (int j = 0; j < 3; ++j) {
+    sp[perturb_chain[perturb_idx]][j] = sp_canting[j];
+  }
 
+  free(global_rotate_axis);
 }
 
 /* ----------------------------------------------------------------------
@@ -515,16 +623,19 @@ void FixNVESpin::ComputeInteractionsSpin(int i)
   spi[1] = sp[i][1];
   spi[2] = sp[i][2];
 
-  fmi[0] = fmi[1] = fmi[2] = 0.0;
+  //fmi[0] = fmi[1] = fmi[2] = 0.0;
+  fmi[0] = fm[i][0];
+  fmi[1] = fm[i][1];
+  fmi[2] = fm[i][2];
 
   // update magnetic pair interactions
-
+  /*
   if (pair_spin_flag) {
     for (int k = 0; k < npairspin; k++) {
       spin_pairs[k]->compute_single_pair(i,fmi);
     }
   }
-
+  */
   // update magnetic precession interactions
 
   if (precession_spin_flag) {
@@ -585,22 +696,14 @@ void FixNVESpin::sectoring()
   const double rsy = subhi[1] - sublo[1];
   const double rsz = subhi[2] - sublo[2];
 
-  // extract larger cutoff from PairSpin styles
+  // read cutoff from dp model
 
-  double rv, cutoff;
-  rv = cutoff = 0.0;
-  int dim = 0;
-  for (int i = 0; i < npairspin ; i++) {
-    cutoff = *((double *) spin_pairs[i]->extract("cut",dim));
-    rv = MAX(rv,cutoff);
-  }
+  if (cutoff_dp == 0.0)
+   error->all(FLERR,"Illegal sectoring operation, dp model cutoff is 0");
 
-  if (rv == 0.0)
-   error->all(FLERR,"Illegal sectoring operation");
-
-  double rax = rsx/rv;
-  double ray = rsy/rv;
-  double raz = rsz/rv;
+  double rax = rsx / cutoff_dp;
+  double ray = rsy / cutoff_dp;
+  double raz = rsz / cutoff_dp;
 
   sec[0] = 1;
   sec[1] = 1;
@@ -611,8 +714,10 @@ void FixNVESpin::sectoring()
 
   nsectors = sec[0]*sec[1]*sec[2];
 
+  /*
   if (sector_flag == 1 && nsectors != 8)
-    error->all(FLERR,"Illegal sectoring operation");
+    error->all(FLERR,"Illegal sectoring operation, cutoff is too large for sectoring");
+  */
 
   rsec[0] = rsx;
   rsec[1] = rsy;
@@ -647,9 +752,88 @@ int FixNVESpin::coords2sector(double *x)
 }
 
 /* ----------------------------------------------------------------------
-   advance the spin i of a timestep dts
+   LLB advance the spin i of a timestep dts
 ---------------------------------------------------------------------- */
 
+void FixNVESpin::AdvanceSingleSpin(int i)
+{
+  int j=0;
+  int *sametag = atom->sametag;
+  double **sp = atom->sp;
+  double **fm = atom->fm;
+  double fm2,energy,dts2;
+  double cp[3],g[3];
+  double lp[3];  //Longitudanal term for advance @Ben
+
+  cp[0] = cp[1] = cp[2] = 0.0;
+  g[0] = g[1] = g[2] = 0.0;
+  fm2 = (fm[i][0]*fm[i][0])+(fm[i][1]*fm[i][1])+(fm[i][2]*fm[i][2]);
+  energy = (sp[i][0]*fm[i][0])+(sp[i][1]*fm[i][1])+(sp[i][2]*fm[i][2]);
+  dts2 = dts*dts;
+
+  cp[0] = fm[i][1]*sp[i][2] - fm[i][2]*sp[i][1];
+  cp[1] = fm[i][2]*sp[i][0] - fm[i][0]*sp[i][2];
+  cp[2] = fm[i][0]*sp[i][1] - fm[i][1]*sp[i][0];
+
+  // longitudanal variation of ((s dot H)/sqr|s|) * s
+  // Z.Y.Chen etc. PRB 99,214436 @ Ben
+  lp[0] = energy/fm2*sp[i][0]; 
+  lp[1] = energy/fm2*sp[i][1];
+  lp[2] = energy/fm2*sp[i][2];  
+ 
+  // modified, include longitudanal variation @Ben
+  g[0] = sp[i][0] + cp[0]*dts + lp[0]*dts;
+  g[1] = sp[i][1] + cp[1]*dts + lp[1]*dts;
+  g[2] = sp[i][2] + cp[2]*dts + lp[2]*dts;
+
+  /*
+  g[0] = sp[i][0] + cp[0]*dts;
+  g[1] = sp[i][1] + cp[1]*dts;
+  g[2] = sp[i][2] + cp[2]*dts;
+
+  g[0] += (fm[i][0]*energy - 0.5*sp[i][0]*fm2)*0.5*dts2;
+  g[1] += (fm[i][1]*energy - 0.5*sp[i][1]*fm2)*0.5*dts2;
+  g[2] += (fm[i][2]*energy - 0.5*sp[i][2]*fm2)*0.5*dts2;
+
+  g[0] /= (1.0 + 0.25*fm2*dts2);
+  g[1] /= (1.0 + 0.25*fm2*dts2);
+  g[2] /= (1.0 + 0.25*fm2*dts2);
+  */
+
+  sp[i][0] = g[0];
+  sp[i][1] = g[1];
+  sp[i][2] = g[2];
+
+  // renormalization (check if necessary)
+
+  // msq = g[0]*g[0] + g[1]*g[1] + g[2]*g[2];
+  // scale = 1.0/sqrt(msq);
+  // sp[i][0] *= scale;
+  // sp[i][1] *= scale;
+  // sp[i][2] *= scale;
+
+  // comm. sp[i] to atoms with same tag (for serial algo)
+
+  if (sector_flag == 0) {
+    if (sametag[i] >= 0) {
+      j = sametag[i];
+      while (j >= 0) {
+        sp[j][0] = sp[i][0];
+        sp[j][1] = sp[i][1];
+        sp[j][2] = sp[i][2];
+        j = sametag[j];
+      }
+    }
+  }
+
+}
+
+/* ---------------------------------------------------------------------- */
+
+/* ----------------------------------------------------------------------
+   advance the spin i of a timestep dts
+---------------------------------------------------------------------- */
+/*
 void FixNVESpin::AdvanceSingleSpin(int i)
 {
   int j=0;
@@ -708,7 +892,7 @@ void FixNVESpin::AdvanceSingleSpin(int i)
   }
 
 }
-
+*/
 /* ---------------------------------------------------------------------- */
 
 void FixNVESpin::final_integrate()
@@ -724,18 +908,59 @@ void FixNVESpin::final_integrate()
   int *type = atom->type;
   int *mask = atom->mask;
 
-  // update half v for all particles
+}
 
-  if (lattice_flag) {
-    for (int i = 0; i < nlocal; i++) {
-      if (mask[i] & groupbit) {
-        if (rmass) dtfm = dtf / rmass[i];
-        else dtfm = dtf / mass[type[i]];
-        v[i][0] += dtfm * f[i][0];
-        v[i][1] += dtfm * f[i][1];
-        v[i][2] += dtfm * f[i][2];
+/* ----------------------------------------------------------------------
+   compute f and fm by DeePMD before advancing spin
+---------------------------------------------------------------------- */
+
+double FixNVESpin::ComputeForceDP(int eflag, int vflag)
+{
+  comm->forward_comm();
+
+  size_t nbytes;
+  int nlocal = atom->nlocal;
+  if (neighbor->includegroup == 0) {
+    nbytes = sizeof(double) * nlocal;
+    if (force->newton) 
+      nbytes += sizeof(double) * atom->nghost;
+    if (nbytes) {
+      if (atom->torque_flag) 
+        memset(&atom->torque[0][0],0,3*nbytes);
+      atom->avec->force_clear(0,nbytes);
+    }
+  } 
+  else {
+    nbytes = sizeof(double) * atom->nfirst;
+    if (nbytes) {
+      if (atom->torque_flag) 
+        memset(&atom->torque[0][0],0,3*nbytes);
+      atom->avec->force_clear(0,nbytes);
+    }
+    if (force->newton) {
+      nbytes = sizeof(double) * atom->nghost;
+      if (nbytes) {
+        if (atom->torque_flag) 
+          memset(&atom->torque[0][0],0,3*nbytes);
+        atom->avec->force_clear(nlocal,nbytes);
       }
     }
   }
 
+  if (modify->n_pre_force) 
+    modify->pre_force(vflag);
+  
+  force->pair->compute(eflag,vflag);
+
+  if (modify->n_pre_reverse)
+    modify->pre_reverse(eflag,vflag);
+  
+  if (force->newton)
+    comm->reverse_comm();
+  
+  if (modify->n_post_force_any) 
+    modify->post_force(vflag);
+
+  double ener = force->pair->eng_vdwl + force->pair->eng_coul;
+  return ener;
 }

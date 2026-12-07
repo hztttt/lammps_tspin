@@ -32,8 +32,9 @@
 
 #include <cmath>
 #include <cstring>
-
+#include <iostream>
 using namespace LAMMPS_NS;
+using namespace std;
 
 #define BUFFACTOR 1.5
 #define BUFMIN 1024
@@ -636,6 +637,7 @@ void CommBrick::reverse_comm()
       }
     }
   }
+
 }
 
 /* ----------------------------------------------------------------------

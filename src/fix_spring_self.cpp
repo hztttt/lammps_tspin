@@ -44,6 +44,8 @@ FixSpringSelf::FixSpringSelf(LAMMPS *lmp, int narg, char **arg) :
   global_freq = 1;
   extscalar = 1;
   energy_global_flag = 1;
+  virial_global_flag = 1;
+  thermo_virial = 1;        // on by default, as fix magvol / eos/volume do here   // the spring carries an internal virial
   respa_level_support = 1;
 
   k = utils::numeric(FLERR,arg[3],false,lmp);
@@ -149,7 +151,7 @@ void FixSpringSelf::min_setup(int vflag)
 
 /* ---------------------------------------------------------------------- */
 
-void FixSpringSelf::post_force(int /*vflag*/)
+void FixSpringSelf::post_force(int vflag)
 {
   double **x = atom->x;
   double **f = atom->f;
@@ -160,6 +162,7 @@ void FixSpringSelf::post_force(int /*vflag*/)
   double dx,dy,dz;
   double unwrap[3];
 
+  v_init(vflag);
   espring = 0.0;
 
   for (int i = 0; i < nlocal; i++)
@@ -171,10 +174,23 @@ void FixSpringSelf::post_force(int /*vflag*/)
       if (!xflag) dx = 0.0;
       if (!yflag) dy = 0.0;
       if (!zflag) dz = 0.0;
-      f[i][0] -= k*dx;
-      f[i][1] -= k*dy;
-      f[i][2] -= k*dz;
+      const double fx = -k*dx, fy = -k*dy, fz = -k*dz;
+      f[i][0] += fx;
+      f[i][1] += fy;
+      f[i][2] += fz;
       espring += k * (dx*dx + dy*dy + dz*dz);
+      // internal virial d (x) f -- translationally invariant, so it uses the
+      // displacement from the tether site rather than the absolute position.
+      // Its trace is -k|d|^2, which on averaging is -3NkT and cancels the
+      // ideal-gas term: a harmonic tether has zero thermodynamic pressure.
+      if (vflag) {
+        virial[0] += dx*fx;
+        virial[1] += dy*fy;
+        virial[2] += dz*fz;
+        virial[3] += dx*fy;
+        virial[4] += dx*fz;
+        virial[5] += dy*fz;
+      }
     }
 
   espring *= 0.5;

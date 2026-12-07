@@ -70,7 +70,6 @@ ComputePropertyAtom::ComputePropertyAtom(LAMMPS *lmp, int narg, char **arg) :
       pack_choice[i] = &ComputePropertyAtom::pack_type;
     } else if (strcmp(arg[iarg],"mass") == 0) {
       pack_choice[i] = &ComputePropertyAtom::pack_mass;
-
     } else if (strcmp(arg[iarg],"x") == 0) {
       pack_choice[i] = &ComputePropertyAtom::pack_x;
     } else if (strcmp(arg[iarg],"y") == 0) {
@@ -143,7 +142,10 @@ ComputePropertyAtom::ComputePropertyAtom(LAMMPS *lmp, int narg, char **arg) :
       pack_choice[i] = &ComputePropertyAtom::pack_mu;
 
     // pack magnetic variables
-
+    } else if (strcmp(arg[iarg],"smass") == 0) {
+      if (!atom->sp_flag)
+        error->all(FLERR,"Compute property/atom for atom property that isn't allocated");
+      pack_choice[i] = &ComputePropertyAtom::pack_smass;
     } else if (strcmp(arg[iarg],"spx") == 0) {
       if (!atom->sp_flag)
         error->all(FLERR,"Compute property/atom for atom property that isn't allocated");
@@ -160,6 +162,18 @@ ComputePropertyAtom::ComputePropertyAtom(LAMMPS *lmp, int narg, char **arg) :
       if (!atom->sp_flag)
         error->all(FLERR,"Compute property/atom for atom property that isn't allocated");
       pack_choice[i] = &ComputePropertyAtom::pack_sp;
+    } else if (strcmp(arg[iarg],"vsx") == 0) {
+      if (!atom->sp_flag)
+        error->all(FLERR,"Compute property/atom for atom property that isn't allocated");
+      pack_choice[i] = &ComputePropertyAtom::pack_vsx;
+    } else if (strcmp(arg[iarg],"vsy") == 0) {
+      if (!atom->sp_flag)
+        error->all(FLERR,"Compute property/atom for atom property that isn't allocated");
+      pack_choice[i] = &ComputePropertyAtom::pack_vsy;
+    } else if (strcmp(arg[iarg],"vsz") == 0) {
+      if (!atom->sp_flag)
+        error->all(FLERR,"Compute property/atom for atom property that isn't allocated");
+      pack_choice[i] = &ComputePropertyAtom::pack_vsz;
     } else if (strcmp(arg[iarg],"fmx") == 0) {
       if (!atom->sp_flag)
         error->all(FLERR,"Compute property/atom for atom property that isn't allocated");
@@ -1043,6 +1057,21 @@ void ComputePropertyAtom::pack_mu(int n)
 
 /* ---------------------------------------------------------------------- */
 
+void ComputePropertyAtom::pack_smass(int n)
+{
+  double *s_mass = atom->s_mass;
+  int *mask = atom->mask;
+  int nlocal = atom->nlocal;
+
+  for (int i = 0; i < nlocal; i++) {
+    if (mask[i] & groupbit) buf[n] = s_mass[i];
+    else buf[n] = 0.0;
+    n += nvalues;
+  }
+}
+
+/* ---------------------------------------------------------------------- */
+
 void ComputePropertyAtom::pack_spx(int n)
 {
   double **sp = atom->sp;
@@ -1096,6 +1125,51 @@ void ComputePropertyAtom::pack_sp(int n)
 
   for (int i = 0; i < nlocal; i++) {
     if (mask[i] & groupbit) buf[n] = sp[i][3];
+    else buf[n] = 0.0;
+    n += nvalues;
+  }
+}
+
+/* ---------------------------------------------------------------------- */
+
+void ComputePropertyAtom::pack_vsx(int n)
+{
+  double **s_dot = atom->v_s;
+  int *mask = atom->mask;
+  int nlocal = atom->nlocal;
+
+  for (int i = 0; i < nlocal; i++) {
+    if (mask[i] & groupbit) buf[n] = s_dot[i][0];
+    else buf[n] = 0.0;
+    n += nvalues;
+  }
+}
+
+/* ---------------------------------------------------------------------- */
+
+void ComputePropertyAtom::pack_vsy(int n)
+{
+  double **s_dot = atom->v_s;
+  int *mask = atom->mask;
+  int nlocal = atom->nlocal;
+
+  for (int i = 0; i < nlocal; i++) {
+    if (mask[i] & groupbit) buf[n] = s_dot[i][1];
+    else buf[n] = 0.0;
+    n += nvalues;
+  }
+}
+
+/* ---------------------------------------------------------------------- */
+
+void ComputePropertyAtom::pack_vsz(int n)
+{
+  double **s_dot = atom->v_s;
+  int *mask = atom->mask;
+  int nlocal = atom->nlocal;
+
+  for (int i = 0; i < nlocal; i++) {
+    if (mask[i] & groupbit) buf[n] = s_dot[i][2];
     else buf[n] = 0.0;
     n += nvalues;
   }

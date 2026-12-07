@@ -160,7 +160,8 @@ Atom::Atom(LAMMPS *lmp) : Pointers(lmp)
 
   // SPIN package
 
-  sp = fm = fm_long = nullptr;
+  sp = fm = fm_long = v_s = s_real = nullptr;
+  s_mass = is_spin = nullptr;
 
   // EFF and AWPMD packages
 
@@ -471,6 +472,10 @@ void Atom::peratom_create()
   add_peratom("sp",&sp,DOUBLE,4);
   add_peratom("fm",&fm,DOUBLE,3,1);
   add_peratom("fm_long",&fm_long,DOUBLE,3,1);
+  add_peratom("v_s",&v_s,DOUBLE,3);
+  add_peratom("s_real",&s_real,DOUBLE,3);
+  add_peratom("s_mass",&s_mass,DOUBLE,0);
+  add_peratom("is_spin",&is_spin,DOUBLE,0);
 
   // EFF package
 

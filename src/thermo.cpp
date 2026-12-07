@@ -829,11 +829,15 @@ void Thermo::parse_fields(const std::string &str)
     } else if (word == "ke") {
       addfield("KinEng", &Thermo::compute_ke, FLOAT);
       index_temp = add_compute(id_temp, SCALAR);
+    } else if (word == "ske") {
+      if (!atom->sp_flag)
+        error->all(FLERR,"Thermo ske for spin property that isn't allocated");
+      addfield("SpinKinEng", &Thermo::compute_ske, FLOAT);
+      index_temp = add_compute(id_temp, SCALAR);
     } else if (word == "etotal") {
       addfield("TotEng", &Thermo::compute_etotal, FLOAT);
       index_temp = add_compute(id_temp, SCALAR);
       index_pe = add_compute(id_pe, SCALAR);
-
     } else if (word == "evdwl") {
       addfield("E_vdwl", &Thermo::compute_evdwl, FLOAT);
       index_pe = add_compute(id_pe, SCALAR);
@@ -1295,6 +1299,10 @@ int Thermo::evaluate_keyword(const std::string &word, double *answer)
     check_temp(word);
     compute_ke();
 
+  } else if (word == "ske") {
+    check_temp(word);
+    compute_ske();
+
   } else if (word == "etotal") {
     check_pe(word);
     check_temp(word);
@@ -1699,12 +1707,33 @@ void Thermo::compute_ke()
 
 /* ---------------------------------------------------------------------- */
 
+void Thermo::compute_ske()
+{
+  int nlocal = atom->nlocal;
+  double **s_dot = atom->v_s;
+  double s_ke = 0.0;
+  double *s_mass = atom->s_mass;
+  for (int i = 0; i < nlocal; i++) {
+    s_ke += 0.5 * s_mass[i] * (s_dot[i][0] * s_dot[i][0] + s_dot[i][1] * s_dot[i][1] + s_dot[i][2] * s_dot[i][2]);
+  }
+  s_ke *= force->mvv2e;
+  MPI_Allreduce(&s_ke,&dvalue,1,MPI_DOUBLE,MPI_SUM,world);
+}
+
+/* ---------------------------------------------------------------------- */
+
 void Thermo::compute_etotal()
 {
   compute_pe();
   double dvalue_pe = dvalue;
   compute_ke();
-  dvalue += dvalue_pe;
+  double dvalue_ke = dvalue;
+  double dvalue_ske = 0.0;
+  if (atom->sp_flag) {
+    compute_ske();
+    dvalue_ske = dvalue;
+  }
+  dvalue = dvalue_ke + dvalue_pe + dvalue_ske;
 }
 
 /* ---------------------------------------------------------------------- */

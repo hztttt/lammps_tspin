@@ -1,0 +1,209 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{hyperref}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\title{Validation Plan for SIB/PC LLG and LLB Spin Integrators}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section{Scope}
+
+This plan tracks deterministic and stochastic validation for the SIB and
+predictor-corrector (PC) spin integrators.  The current implementation covers
+unit-spin deterministic and stochastic LLG, deterministic LLB with
+longitudinal spin-modulus relaxation, and stochastic LLB toy noise with
+fluctuation-dissipation-consistent longitudinal and transverse channels.
+
+\section{Implemented Deterministic Equations}
+
+\subsection{LLG}
+
+The implemented LLG equation evolves a unit spin direction $\mathbf{s}$ using
+the precession-vector convention already stored in LAMMPS ``fm``:
+\begin{equation}
+  \dot{\mathbf{s}} =
+  \left[
+    \frac{\mathbf{f} - \alpha \mathbf{f}\times\mathbf{s}}
+         {1+\alpha^2}
+  \right]\times\mathbf{s},
+  \qquad |\mathbf{s}|=1 .
+\end{equation}
+
+For a constant field $\mathbf{f}=\omega\hat{\mathbf{z}}$, the analytic solution
+used in the tests is
+\begin{align}
+  s_z(t) &= \tanh\left[\operatorname{atanh}(s_z(0))
+            + \frac{\alpha \omega t}{1+\alpha^2}\right],\\
+  \phi(t) &= \phi(0) + \frac{\omega t}{1+\alpha^2},\\
+  s_x(t) &= \sqrt{1-s_z(t)^2}\cos\phi(t),\\
+  s_y(t) &= \sqrt{1-s_z(t)^2}\sin\phi(t).
+\end{align}
+
+For physical-time plots in ``units metal``,
+\begin{equation}
+  \omega = \gamma B,\qquad
+  \gamma = \frac{2\mu_B}{\hbar} = 0.17590108898248125~\mathrm{rad/ps/T}.
+\end{equation}
+Thus $dt=0.02~\mathrm{ps}=20~\mathrm{fs}$ and $B=1~\mathrm{T}$ gives
+$\omega dt = 0.003518021779649625$.
+
+\subsection{Stochastic LLG}
+
+The stochastic LLG extension adds a Langevin spin thermal field to the
+precession vector before the SIB or PC update:
+\begin{equation}
+  \mathbf{f}_{\mathrm{th}} =
+  \sqrt{\frac{2\alpha k_B T}{\hbar M\Delta t}}\,
+  \boldsymbol{\xi},
+\end{equation}
+where $M$ is the spin magnitude in ``sp[i][3]`` and the components of
+$\boldsymbol{\xi}$ are independent standard normal random variables.  This is
+the fluctuation-dissipation partner of the Gilbert damping term for the direct
+first-order LLG integrator, using the same ``fm`` convention as the
+deterministic update.
+
+Two equilibrium statistics are used for validation.  In zero field, the
+stationary distribution is uniform on the unit sphere:
+\begin{equation}
+  \langle s_x\rangle=\langle s_y\rangle=\langle s_z\rangle=0,
+  \qquad \langle s_z^2\rangle = \frac{1}{3}.
+\end{equation}
+In a constant field $f_z$, the target Boltzmann mean is
+\begin{equation}
+  \langle s_z\rangle = \coth a - \frac{1}{a}, \qquad
+  a = \frac{\hbar M f_z}{k_B T}.
+\end{equation}
+
+\subsection{Deterministic LLB Toy Model}
+
+The deterministic LLB validation evolves the full moment
+\begin{equation}
+  \mathbf{m} = M\mathbf{s}, \qquad |\mathbf{s}|=1,
+\end{equation}
+with LLG transverse direction dynamics and scalar longitudinal relaxation:
+\begin{align}
+  \dot{\mathbf{s}} &=
+  \left[
+    \frac{\mathbf{f} - \alpha_\perp \mathbf{f}\times\mathbf{s}}
+         {1+\alpha_\perp^2}
+  \right]\times\mathbf{s},\\
+  \dot{M} &= \lambda_\parallel(M_{\mathrm{eq}}-M).
+\end{align}
+The analytic moment is
+\begin{align}
+  M(t) &= M_{\mathrm{eq}} + [M(0)-M_{\mathrm{eq}}]
+         \exp(-\lambda_\parallel t),\\
+  \mathbf{m}(t) &= M(t)\mathbf{s}(t).
+\end{align}
+
+\subsection{Stochastic LLB Toy Model}
+
+The stochastic extension keeps the deterministic transverse update but adds a
+Gaussian thermal field
+\begin{equation}
+  \mathbf{f}_{\mathrm{th}} =
+  \sqrt{\frac{2\alpha_\perp k_B T}{\hbar M\Delta t}}\,
+  \boldsymbol{\xi}_\perp,
+\end{equation}
+where each component of $\boldsymbol{\xi}_\perp$ is a standard normal random
+variable.  The longitudinal channel assumes a harmonic free energy
+\begin{equation}
+  U_\parallel(M) = \frac{1}{2}\kappa_\parallel
+  (M-M_{\mathrm{eq}})^2,
+\end{equation}
+and uses the exact Ornstein-Uhlenbeck update
+\begin{equation}
+  M_{n+1} = M_{\mathrm{eq}} + (M_n-M_{\mathrm{eq}})
+  e^{-\lambda_\parallel\Delta t}
+  + \sqrt{\frac{k_B T}{\kappa_\parallel}
+  \left(1-e^{-2\lambda_\parallel\Delta t}\right)}\,\xi_\parallel .
+\end{equation}
+This gives the target equilibrium variance
+\begin{equation}
+  \operatorname{Var}(M) = \frac{k_B T}{\kappa_\parallel}.
+\end{equation}
+
+\section{Current Test Matrix}
+
+{\small
+\noindent\begin{tabularx}{\textwidth}{@{}P{0.18\textwidth}P{0.29\textwidth}P{0.23\textwidth}Y@{}}
+\toprule
+Test & File or script & Observable & Acceptance target \\
+\midrule
+LLG constant field & \path{run-test-sib-pc.sh} &
+final vector error & below hard-coded tolerance \\
+LLG damped convergence & \path{run-test-sib-pc.sh} &
+coarse/fine error ratio & second order, ratio near 4 \\
+Two-spin exchange & \shortstack[l]{\texttt{toy\_llg\_}\\\texttt{validation.cpp}} &
+energy drift & below hard-coded tolerance \\
+LLG physical-time ensemble & \shortstack[l]{\texttt{plot-damped-}\\\texttt{single-spin.sh}} &
+RMS error vs analytic & curves overlap visually; CSV retained \\
+LLG stochastic FDT & \shortstack[l]{\texttt{run-test-llg-}\\\texttt{stochastic.sh}} &
+zero-field isotropy and finite-field mean & pass hard-coded statistical tolerances \\
+LLG stochastic plot & \shortstack[l]{\texttt{plot-stochastic-}\\\texttt{llg.sh}} &
+$\langle s_z^2\rangle$ and $\langle s_z\rangle$ time series & curves approach FDT references \\
+LLB pure longitudinal & \path{run-test-llb.sh} &
+$M(t)$ and direction error & below $10^{-12}$ \\
+LLB constant-field moment & \path{run-test-llb.sh} &
+max vector error & below hard-coded tolerance \\
+LLB physical-time ensemble & \shortstack[l]{\texttt{plot-deterministic-}\\\texttt{llb.sh}} &
+moment, modulus, RMS error & curves overlap visually; CSV retained \\
+LLB stochastic FDT & \shortstack[l]{\texttt{run-test-llb-}\\\texttt{stochastic.sh}} &
+OU variance and transverse isotropy & pass hard-coded statistical tolerances \\
+LLB stochastic plot & \shortstack[l]{\texttt{plot-stochastic-}\\\texttt{llb.sh}} &
+variance and $\langle s_z^2\rangle$ time series & curves approach FDT references \\
+\bottomrule
+\end{tabularx}
+}
+
+\section{Model-Evaluation Accounting}
+
+The current LAMMPS fixes use the ``fm`` field already computed by the normal
+LAMMPS force/pair evaluation.  The SIB fixed-point iterations are local
+algebraic iterations on the frozen ``fm`` field and do not call the model or
+pair style again.
+\begin{equation}
+  \text{model inferences per timestep} = 1
+\end{equation}
+for the current LLG and deterministic or stochastic LLB fixes.  The random
+numbers are local thermostat draws and do not trigger additional model
+inference.
+
+\section{Remaining Work}
+
+The implemented stochastic LLG and LLB tests are controlled FDT toy models.
+Remaining work for production-grade stochastic spin dynamics is:
+
+\begin{enumerate}
+  \item Map $\alpha_\perp$, $\alpha_\parallel$, cell volume, moment scale, and
+        temperature to a material-specific LLB free-energy functional.
+  \item Validate finite-field transverse Boltzmann statistics over a wider
+        temperature, field, and timestep range for both LLG and LLB.
+  \item Add optional atom-type-dependent thermal parameters if needed.
+  \item Repeat timestep sweeps to separate deterministic integration error
+        from sampling error.
+  \item Document model-inference accounting for any future self-consistent
+        field re-evaluation variant.
+\end{enumerate}
+
+\section{Files to Keep Synchronized}
+
+\begin{itemize}
+  \item ``src/spin\_llg\_integrator.*``
+  \item ``src/spin\_llb\_integrator.*``
+  \item ``src/fix\_llg\_spin.*``
+  \item ``src/fix\_llb\_spin.*``
+  \item ``examples/SPIN/test\_problems/validation\_sib\_pc/*``
+  \item ``doc/src/fix\_llg\_spin.rst`` and ``doc/src/fix\_llb\_spin.rst``
+\end{itemize}
+
+\end{document}

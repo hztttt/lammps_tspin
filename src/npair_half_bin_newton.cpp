@@ -81,7 +81,7 @@ void NPairHalfBinNewton::build(NeighList *list)
     // loop over rest of atoms in i's bin, ghosts are at end of linked list
     // if j is owned atom, store it, since j is beyond i in linked list
     // if j is ghost, only store if j coords are "above and to the right" of i
-
+    // [1,2,3,4,-1]
     for (j = bins[i]; j >= 0; j = bins[j]) {
       if (j >= nlocal) {
         if (x[j][2] < ztmp) continue;

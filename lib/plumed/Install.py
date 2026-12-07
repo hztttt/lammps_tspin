@@ -143,6 +143,8 @@ os.symlink(libpath, 'liblink')
 if os.path.isfile("Makefile.lammps.%s" % mode):
   print("Creating Makefile.lammps")
   plumedinc = os.path.join('liblink', 'plumed', 'src', 'lib', 'Plumed.inc.' + mode)
+  plumedinc = "/root/soft/plumed2/src/lib/Plumed.inc." + mode 
+  print(plumedinc)
   lines1 = open(plumedinc, 'r').readlines()
   if (platform.system() == 'Darwin' and os.path.isfile("Makefile.lammps.%s.macosx" % mode)):
     lines2 = open("Makefile.lammps.%s.macosx" % mode, 'r').readlines()

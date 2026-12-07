@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: "If you use this working copy, cite LAMMPS and the relevant upstream or local methods."
+title: "LAMMPS 23Jun2022 Langevin/SPIN working copy"
+type: software
+license: GPL-2.0-only
+repository-code: "https://github.com/hztttt/lammps_23Jun2022_Langevin"
+keywords:
+  - LAMMPS
+  - molecular dynamics
+  - Langevin dynamics
+  - spin dynamics
+references:
+  - type: article
+    title: "Fast Parallel Algorithms for Short-Range Molecular Dynamics"
+    authors:
+      - family-names: Plimpton
+        given-names: Steve
+    journal: "Journal of Computational Physics"
+    volume: "117"
+    issue: "1"
+    start: "1"
+    end: "19"
+    year: 1995
+    doi: "10.1006/jcph.1995.1039"

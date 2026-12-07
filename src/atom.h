@@ -113,7 +113,7 @@ class Atom : protected Pointers {
 
   // SPIN package
 
-  double **sp, **fm, **fm_long;
+  double **sp, **fm, **fm_long, **v_s, **s_real, *s_mass, *is_spin;
 
   // EFF and AWPMD packages
 

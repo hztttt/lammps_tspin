@@ -855,7 +855,7 @@ int Neighbor::init_pair()
   // NOTE: can I allocate now, instead of down below?
 
   nlist = nrequest;
-
+  // neighbor list的种类 根据nrequest来进行划分
   lists = new NeighList*[nrequest];
   neigh_bin = new NBin*[nrequest];
   neigh_stencil = new NStencil*[nrequest];

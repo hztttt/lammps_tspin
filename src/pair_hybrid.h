@@ -29,6 +29,8 @@ class PairHybrid : public Pair {
   friend class FixGPU;
   friend class FixIntel;
   friend class FixNVESpin;
+  friend class FixNVESpinSib;
+  friend class FixNVESpinPc;
   friend class FixOMP;
   friend class Force;
   friend class Info;

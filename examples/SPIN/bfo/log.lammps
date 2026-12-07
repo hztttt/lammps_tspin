@@ -1,0 +1,44 @@
+LAMMPS (23 Jun 2022 - Update 1)
+# layer sc iron atoms (in the [001] plane) in bismuth oxide
+
+units 		metal
+atom_style 	spin
+dimension 	3
+boundary 	p p f
+
+# necessary for the serial algorithm (sametag)
+atom_modify 	map array
+
+lattice 	sc 3.96
+Lattice spacing in x,y,z = 3.96 3.96 3.96
+region 		box block 0.0 34.0 0.0 34.0 0.0 5.0
+create_box 	1 box
+Created orthogonal box = (0 0 0) to (134.64 134.64 19.8)
+  2 by 2 by 1 MPI processor grid
+create_atoms 	1 box
+Created 5780 atoms
+  using lattice units in orthogonal box = (0 0 0) to (134.64 134.64 19.8)
+  create_atoms CPU = 0.001 seconds
+
+# setting mass, mag. moments, and interactions for bfo
+
+mass		1 1.0
+set 		group all spin/random 11 2.50
+Setting atom values ...
+  5780 settings made for spin/random
+
+#pair_style 	hybrid/overlay spin/exchange 6.0 spin/magelec 4.5
+pair_style 	hybrid/overlay spin/exchange 6.0 spin/magelec 4.5 spin/dmi 4.5
+pair_coeff 	* * spin/exchange exchange 6.0 -0.01575 0.0 1.965
+pair_coeff 	* * spin/magelec magelec 4.5 0.000109 1.0 1.0 1.0
+pair_coeff 	* * spin/dmi dmi 4.5 0.00005 1.0 1.0 1.0
+
+neighbor 	0.1 bin
+neigh_modify 	every 10 check yes delay 20
+
+fix 		1 all precession/spin zeeman 0.0 0.0 0.0 1.0 anisotropy 0.00033 0.0 0.0 1.0
+fix_modify      1 energy yes
+fix 		2 all langevin/spin 0.0 0.1 21
+fix 		3 all nve/spin lattice frozen
+ERROR: Illegal fix/nve/spin command, lack of cutoff from dp model (../fix_nve_spin.cpp:118)
+Last command: fix 		3 all nve/spin lattice frozen
