@@ -68,8 +68,6 @@ class FixMCSpin : public Fix {
   std::vector<class Pair *> spin_pairs;
   std::vector<int> pair_kind;
   std::vector<std::vector<double>> pair_cutsq;    // per pair of types, < 0 where not applied
-  std::vector<class FixPrecessionSpin *> precession_fixes;
-  std::vector<class SpinFieldFix *> modulus_fixes;
 
   class NeighList *list;
   class RanMars *random;    // with energy global, the same numbers on all processors
@@ -87,9 +85,10 @@ class FixMCSpin : public Fix {
   double rsec[3];
   int *stack_head, *stack_foot, *forward_stacks, *backward_stacks;
 
+  class SpinHamiltonian *ham;    // magnetic interactions, shared with the spin integrators
+
   double bond_energy(int, const double *, int);
   double single_spin_energy(int, const double *, double);
-  double single_site_energy(int, const double *);
   double magnetic_energy();
   double pair_energy_local();
   double model_energy();

@@ -25,13 +25,11 @@ FixStyle(nve/spin/glsd,FixNVESpinGLSD);
 #ifndef LMP_FIX_NVE_SPIN_GLSD_H
 #define LMP_FIX_NVE_SPIN_GLSD_H
 
-#include "fix_nve_spin_llb.h"
-
-#include <vector>
+#include "fix_nve_spin_base.h"
 
 namespace LAMMPS_NS {
 
-class FixNVESpinGLSD : public FixNVESpinLLB {
+class FixNVESpinGLSD : public FixNVESpinBase {
  public:
   FixNVESpinGLSD(class LAMMPS *, int, char **);
 
@@ -46,19 +44,13 @@ class FixNVESpinGLSD : public FixNVESpinLLB {
   int user_lambda;       // 1 if lambda was given on this fix
   double rmin_run;       // smallest spin magnitude after a step in this run
 
-  std::vector<double> s0, s1, smid, kslope, zeta;
-
   int parse_extra(int, int, char **) override;
   void init_bath() override;
   void advance_spins() override;
 
-  void start_step(double, int);
-  void set_spins(const std::vector<double> &, int);
-  void effective_field(int, double *);
-  void glsd_rate(int, const double *, const double *, double *);
-  void glsd_pc(double, int);
-  void glsd_sib(double, int);
+  void glsd_step(double, int);
   void glsd_noise(double);
+  void glsd_rate(const double *, double, const double *, double *);
 };
 
 }    // namespace LAMMPS_NS
