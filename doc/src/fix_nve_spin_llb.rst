@@ -20,7 +20,7 @@ Syntax
        *pc* = predictor-corrector method
 
 * zero or more keyword/value pairs may be appended
-* keyword = *lattice* or *field* or *thermal* or *alpha_perp* or *alpha_par* or *maxiter* or *tol*
+* keyword = *lattice* or *field* or *thermal* or *precession* or *g* or *alpha_perp* or *alpha_par* or *maxiter* or *tol*
 
   .. parsed-literal::
 
@@ -34,6 +34,10 @@ Syntax
        *thermal* value = *split* or *field*
          split = random rotation of the spin directions between two half steps
          field = thermal field of the spin directions held fixed within the step
+       *precession* value = *lammps* or *larmor*
+         lammps = precession rate of the direction equal to the magnetic force fm
+         larmor = precession rate g/hbar times the field, independent of the spin magnitude
+       *g* value = g factor of the Larmor precession (default 2)
        *alpha_perp* value = transverse damping (unitless), only without fix langevin/spin/llb
        *alpha_par* value = longitudinal damping (unitless), only without fix langevin/spin/llb
        *maxiter* value = N
@@ -158,6 +162,19 @@ average direction 1.5 percent (*sib*) and 2.9 percent (*pc*) too large.
 Verify that the quantities of interest do not change when the timestep
 is reduced.
 
+With *precession lammps* (the default), the spin direction precesses
+about the magnetic force *fm* of the SPIN package, which is
+:math:`|\vec{S}|/\hbar` times the field
+:math:`-\partial E/\partial\vec{S}`, as in fix nve/spin/sib; the
+precession of a spin vector is then proportional to its magnitude.
+With *precession larmor*, the precession term alone is scaled by
+:math:`g/|\vec{S}|`, so that a spin vector precesses at
+:math:`g/\hbar` times the field, independent of its magnitude, as in
+:doc:`fix nve/spin/glsd <fix_nve_spin_glsd>`.  The damping and the
+thermal noise are not changed, and neither is the sampled distribution.
+*Precession larmor* requires *thermal split* when there is thermal
+noise.
+
 The damping constants and the temperature are taken from :doc:`fix
 langevin/spin/llb <fix_langevin_spin_llb>`, which must use the same group
 as this fix.  Without it, the damping constants can be given with the
@@ -220,6 +237,7 @@ Default
 """""""
 
 The keyword defaults are lattice = moving, field = auto, thermal = split,
+precession = lammps, g = 2.0,
 alpha_perp = 0.0, alpha_par = 0.0, maxiter = 10, and tol = 1.0e-12.
 
 ----------

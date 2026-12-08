@@ -608,7 +608,7 @@ void FixNVESpinSync::thermal_rotation(double h)
     if (!(mask[i] & groupbit) || !(mask[i] & bathbit)) continue;
     const double a = damping(i);
     double omega[3];
-    llg_omega(sp[i], &noise[3 * i], a, omega);
+    llg_omega(sp[i], &noise[3 * i], a, 1.0, omega);
     if (setforce_fix) {
       double zero[3] = {0.0, 0.0, 0.0};
       setforce_fix->single_setforce_spin(i, omega);
@@ -822,30 +822,34 @@ double FixNVESpinSync::damping(int i) const
 }
 
 /* ----------------------------------------------------------------------
-   Landau-Lifshitz-Gilbert precession vector of spin s in field h
-     omega = [h - a (h x s)] / (1 + a^2)
+   Landau-Lifshitz-Gilbert precession vector of spin s in field h, with the
+   precession term scaled by c
+     omega = [c h - a (h x s)] / (1 + a^2)
 ------------------------------------------------------------------------- */
 
-void FixNVESpinSync::llg_omega(const double *s, const double *h, double a, double *omega)
+void FixNVESpinSync::llg_omega(const double *s, const double *h, double a, double c,
+                               double *omega)
 {
   const double hxs[3] = {h[1] * s[2] - h[2] * s[1], h[2] * s[0] - h[0] * s[2],
                          h[0] * s[1] - h[1] * s[0]};
   const double pref = 1.0 / (1.0 + a * a);
-  omega[0] = (h[0] - a * hxs[0]) * pref;
-  omega[1] = (h[1] - a * hxs[1]) * pref;
-  omega[2] = (h[2] - a * hxs[2]) * pref;
+  omega[0] = (c * h[0] - a * hxs[0]) * pref;
+  omega[1] = (c * h[1] - a * hxs[1]) * pref;
+  omega[2] = (c * h[2] - a * hxs[2]) * pref;
 }
 
 /* ----------------------------------------------------------------------
    precession vector of local atom i with spin s in field h, including the
    damping of the bath; fix setforce/spin is applied to it last, after the
    thermal field and the damping, as fix nve/spin does, so that a spin whose
-   precession vector is set to zero does not move at all
+   precession vector is set to zero does not move at all.  The precession
+   term alone is scaled by precession_scale(i), 1 except for the Larmor
+   precession of fix nve/spin/llb.
 ------------------------------------------------------------------------- */
 
 void FixNVESpinSync::transverse_omega(int i, const double *s, const double *h, double *omega)
 {
-  llg_omega(s, h, damping(i), omega);
+  llg_omega(s, h, damping(i), precession_scale(i), omega);
   if (setforce_fix) setforce_fix->single_setforce_spin(i, omega);
 }
 

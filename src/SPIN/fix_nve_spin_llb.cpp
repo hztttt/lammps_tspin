@@ -99,17 +99,28 @@ static constexpr double SECANT_MAX = 0.5;
 /* ---------------------------------------------------------------------- */
 
 FixNVESpinLLB::FixNVESpinLLB(LAMMPS *lmp, int narg, char **arg) :
-    FixNVESpinSync(lmp, narg, arg), scheme(SIB), alpha_par(0.0), kt_long(0.0), user_alpha_perp(0),
-    user_alpha_par(0), alpha_perp_user(0.0), alpha_par_user(0.0), pair_long(PAIR_NONE)
+    FixNVESpinLLB(lmp, narg, arg, 1)
 {
-  if (narg < 4) utils::missing_cmd_args(FLERR, "fix nve/spin/llb", error);
+}
+
+/* ----------------------------------------------------------------------
+   with parse = 0 the keywords are left to the constructor of a derived
+   class, whose parse_extra() is not called from this constructor
+------------------------------------------------------------------------- */
+
+FixNVESpinLLB::FixNVESpinLLB(LAMMPS *lmp, int narg, char **arg, int parse) :
+    FixNVESpinSync(lmp, narg, arg), scheme(SIB), larmor(0), gfactor(2.0), alpha_par(0.0),
+    kt_long(0.0), user_alpha_perp(0), user_alpha_par(0), alpha_perp_user(0.0),
+    alpha_par_user(0.0), pair_long(PAIR_NONE)
+{
+  if (narg < 4) utils::missing_cmd_args(FLERR, std::string("fix ") + style, error);
 
   if (strcmp(arg[3], "sib") == 0)
     scheme = SIB;
   else if (strcmp(arg[3], "pc") == 0)
     scheme = PC;
   else
-    error->all(FLERR, 3, "Unknown fix nve/spin/llb scheme: {}", arg[3]);
+    error->all(FLERR, 3, "Unknown fix {} scheme: {}", style, arg[3]);
 
   // the random numbers of the bath are drawn here only, so no offset is needed
 
@@ -117,14 +128,29 @@ FixNVESpinLLB::FixNVESpinLLB(LAMMPS *lmp, int narg, char **arg) :
   check_parallel = 1;
   size_vector = 6;
 
-  parse_args(4, narg, arg);
+  if (parse) parse_args(4, narg, arg);
 }
 
 /* ---------------------------------------------------------------------- */
 
 int FixNVESpinLLB::parse_extra(int iarg, int narg, char **arg)
 {
-  if (strcmp(arg[iarg], "alpha_perp") == 0) {
+  if (strcmp(arg[iarg], "precession") == 0) {
+    if (iarg + 2 > narg)
+      utils::missing_cmd_args(FLERR, std::string("fix ") + style + " precession", error);
+    if (strcmp(arg[iarg + 1], "larmor") == 0)
+      larmor = 1;
+    else if (strcmp(arg[iarg + 1], "lammps") == 0)
+      larmor = 0;
+    else
+      error->all(FLERR, iarg + 1, "Unknown fix {} precession option: {}", style, arg[iarg + 1]);
+    return 2;
+  } else if (strcmp(arg[iarg], "g") == 0) {
+    if (iarg + 2 > narg) utils::missing_cmd_args(FLERR, std::string("fix ") + style + " g", error);
+    gfactor = utils::numeric(FLERR, arg[iarg + 1], false, lmp);
+    if (gfactor <= 0.0) error->all(FLERR, iarg + 1, "Fix {} g must be > 0", style);
+    return 2;
+  } else if (strcmp(arg[iarg], "alpha_perp") == 0) {
     if (iarg + 2 > narg) utils::missing_cmd_args(FLERR, "fix nve/spin/llb alpha_perp", error);
     alpha_perp_user = utils::numeric(FLERR, arg[iarg + 1], false, lmp);
     if (alpha_perp_user < 0.0)
@@ -139,14 +165,15 @@ int FixNVESpinLLB::parse_extra(int iarg, int narg, char **arg)
     user_alpha_par = 1;
     return 2;
   } else if (strcmp(arg[iarg], "maxiter") == 0) {
-    if (iarg + 2 > narg) utils::missing_cmd_args(FLERR, "fix nve/spin/llb maxiter", error);
+    if (iarg + 2 > narg)
+      utils::missing_cmd_args(FLERR, std::string("fix ") + style + " maxiter", error);
     maxiter = utils::inumeric(FLERR, arg[iarg + 1], false, lmp);
-    if (maxiter < 1) error->all(FLERR, iarg + 1, "Fix nve/spin/llb maxiter must be > 0");
+    if (maxiter < 1) error->all(FLERR, iarg + 1, "Fix {} maxiter must be > 0", style);
     return 2;
   } else if (strcmp(arg[iarg], "tol") == 0) {
-    if (iarg + 2 > narg) utils::missing_cmd_args(FLERR, "fix nve/spin/llb tol", error);
+    if (iarg + 2 > narg) utils::missing_cmd_args(FLERR, std::string("fix ") + style + " tol", error);
     tolerance = utils::numeric(FLERR, arg[iarg + 1], false, lmp);
-    if (tolerance < 0.0) error->all(FLERR, iarg + 1, "Fix nve/spin/llb tol must be >= 0");
+    if (tolerance < 0.0) error->all(FLERR, iarg + 1, "Fix {} tol must be >= 0", style);
     return 2;
   }
   return 0;
@@ -162,7 +189,15 @@ void FixNVESpinLLB::init()
   // spin magnitudes
 
   if (setforce_fix)
-    error->all(FLERR, Error::NOLASTLINE, "Fix nve/spin/llb cannot be used with fix setforce/spin");
+    error->all(FLERR, Error::NOLASTLINE, "Fix {} cannot be used with fix setforce/spin", style);
+
+  // the Larmor precession scales the precession by the field alone; a thermal
+  // field held within the step would be scaled with it and change the
+  // sampled temperature
+
+  if (larmor && !noise_split && (sigma > 0.0))
+    error->all(FLERR, Error::NOLASTLINE,
+               "Fix {} precession larmor requires thermal split with thermal noise", style);
 
   modulus_fixes.clear();
   for (const auto &ifix : modify->get_fix_list())
@@ -182,8 +217,9 @@ void FixNVESpinLLB::init()
       pair_long = PAIR_NONE;
     else
       error->all(FLERR, Error::NOLASTLINE,
-                 "Fix nve/spin/llb field global cannot separate the longitudinal force of spin "
-                 "pair styles with and without the full spin gradient; use field perspin");
+                 "Fix {} field global cannot separate the longitudinal force of spin pair "
+                 "styles with and without the full spin gradient; use field perspin",
+                 style);
   } else {
     pair_long = full_pairs.empty() ? PAIR_NONE : PAIR_PERSPIN;
   }
@@ -491,6 +527,20 @@ void FixNVESpinLLB::longitudinal_pc(double h, int with_noise)
   for (int i = 0; i < n; i++)
     if (active[i]) sp[i][3] = exp(u1[i]);
   comm->forward_comm();
+}
+
+/* ----------------------------------------------------------------------
+   scale of the precession term of local atom i: 1 for the convention of the
+   SPIN package, in which the precession rate of the direction is the field
+   fm = |S|/hbar (-dE/dS) itself, and g/|S| for the Larmor precession at
+   g/hbar (-dE/dS), independent of the spin magnitude
+------------------------------------------------------------------------- */
+
+double FixNVESpinLLB::precession_scale(int i) const
+{
+  if (!larmor) return 1.0;
+  const double smag = atom->sp[i][3];
+  return (smag > 0.0) ? gfactor / smag : 0.0;
 }
 
 /* ----------------------------------------------------------------------

@@ -107,11 +107,12 @@ class FixNVESpinSync : public Fix {
   void check_field();
   void draw_noise(std::vector<double> &, int, double);
   double damping(int) const;
+  virtual double precession_scale(int) const { return 1.0; }
   void evaluate_pair();
   void transverse_omega(int, const double *, const double *, double *);
   void transverse_rate(int, const double *, const double *, double *);
 
-  static void llg_omega(const double *, const double *, double, double *);
+  static void llg_omega(const double *, const double *, double, double, double *);
   static void cayley(const double *, const double *, double, double *);
   static void normalize(double *);
 };

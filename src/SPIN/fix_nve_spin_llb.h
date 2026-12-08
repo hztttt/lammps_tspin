@@ -41,7 +41,11 @@ class FixNVESpinLLB : public FixNVESpinSync {
   enum { SIB, PC };
   enum { PAIR_NONE, PAIR_PERSPIN, PAIR_GLOBAL };
 
+  FixNVESpinLLB(class LAMMPS *, int, char **, int);
+
   int scheme;             // SIB or PC
+  int larmor;             // 1: precession at g/hbar times the field, independent of |S|
+  double gfactor;         // g of the Larmor precession
   double alpha_par;       // longitudinal damping
   double kt_long;         // kB T of the longitudinal noise, 0 without it
   int user_alpha_perp;    // 1 if alpha_perp was given on this fix
@@ -59,6 +63,7 @@ class FixNVESpinLLB : public FixNVESpinSync {
   void init_bath() override;
   void advance_spins() override;
   void rebuild_field(int, double *) override;
+  double precession_scale(int) const override;
 
   double longitudinal_drive(int);
   double longitudinal_rate(int);
