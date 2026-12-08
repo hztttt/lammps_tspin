@@ -169,8 +169,7 @@ parenthesis: g = GPU, i = INTEL, k = KOKKOS, o = OPENMP, t = OPT.
    * :doc:`nve/spin <fix_nve_spin>`
    * :doc:`nve/spin/glsd <fix_nve_spin_glsd>`
    * :doc:`nve/spin/llb <fix_nve_spin_llb>`
-   * :doc:`nve/spin/pc <fix_nve_spin_sib>`
-   * :doc:`nve/spin/sib <fix_nve_spin_sib>`
+   * :doc:`nve/spin/llg <fix_nve_spin_llg>`
    * :doc:`nve/tspin <fix_nve_tspin>`
    * :doc:`nph/tspin <fix_nvt_tspin>`
    * :doc:`npt/tspin <fix_nvt_tspin>`

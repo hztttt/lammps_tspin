@@ -36,7 +36,7 @@ Examples
 .. code-block:: LAMMPS
 
    fix 2 all langevin/spin/llb temp 300.0 alpha_perp 0.1 alpha_par 0.1 seed 48279
-   fix 3 all nve/spin/llb pc lattice moving
+   fix 3 all nve/spin/llb lattice moving integrator pc
 
 Description
 """""""""""

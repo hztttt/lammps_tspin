@@ -8,14 +8,14 @@ skip_tests:
 prerequisites: |
   atom spin
   pair spin/exchange
-  fix nve/spin/pc
+  fix nve/spin/llg
   fix precession/spin
 pre_commands: |
   atom_modify sort 0 0.0
 post_commands: |
   fix test all precession/spin zeeman 10.0 0.0 0.0 1.0 anisotropy 0.001 0.0 1.0 0.0
   fix bath solute langevin/spin 300.0 0.1 48279
-  fix move all nve/spin/pc lattice moving
+  fix move all nve/spin/llg lattice moving integrator pc
 input_file: in.spin
 input_coeffs: coeffs.spin
 natoms: 54

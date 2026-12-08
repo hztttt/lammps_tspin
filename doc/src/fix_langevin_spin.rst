@@ -62,7 +62,7 @@ As an example:
 is correct, but defining a force/spin command after the langevin/spin command
 would give an error message.
 
-With :doc:`fix nve/spin/sib or nve/spin/pc <fix_nve_spin_sib>`, this
+With :doc:`fix nve/spin/llg <fix_nve_spin_llg>`, this
 fix only provides the transverse damping, the temperature, and the
 random number seed; the integrator applies the damping and the random
 field itself, once per timestep.

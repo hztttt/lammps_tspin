@@ -17,7 +17,7 @@ post_commands: |
   fix test all precession/spin zeeman 10.0 0.0 0.0 1.0 anisotropy 0.001 0.0 1.0 0.0
   fix well all landau/spin -0.44 0.05
   fix bath all langevin/spin/llb temp 300.0 alpha_perp 0.1 alpha_par 0.1 seed 48279
-  fix move all nve/spin/llb pc lattice moving
+  fix move all nve/spin/llb lattice moving integrator pc
 input_file: in.spin
 input_coeffs: coeffs.spin
 natoms: 54

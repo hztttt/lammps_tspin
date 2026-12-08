@@ -26,11 +26,12 @@
 namespace LAMMPS_NS {
 
 /* ----------------------------------------------------------------------
-   common base of the synchronous spin integrators fix nve/spin/sib,
-   nve/spin/pc (LLG), nve/spin/llb, and nve/spin/glsd: the integration of
-   the atom positions around the spin step, the common keywords, the random
-   numbers and their restart, and the diagnostics.  The derived classes
-   define the equation of motion of the spins and their bath.
+   common base of the synchronous spin integrators fix nve/spin/llg,
+   nve/spin/llb, and nve/spin/glsd: the integration of the atom positions
+   around the spin step, the common keywords (incl. the numerical scheme,
+   keyword integrator), the random numbers and their restart, and the
+   diagnostics.  The derived classes define the equation of motion of the
+   spins and their bath.
 ------------------------------------------------------------------------- */
 
 class FixNVESpinBase : public Fix {

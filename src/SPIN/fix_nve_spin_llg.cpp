@@ -18,15 +18,15 @@
                         hzt990224@gmail.com
 
    Landau-Lifshitz-Gilbert (LLG) dynamics of the spin directions, advanced
-   synchronously for all spins of the group (fix nve/spin/sib with scheme
-   sib, fix nve/spin/pc with scheme pc):
+   synchronously for all spins of the group (fix nve/spin/llg):
 
        ds/dt = omega x s,   omega = [H - alpha (H x s)] / (1 + alpha^2),
 
    with H the precession field held in fm (rad/time) plus, at finite
    temperature, a thermal field.  The damping alpha and the temperature are
    those of fix langevin/spin, which only holds these parameters here.  The
-   numerical schemes are the spherical steps of SpinIntegrator:
+   numerical schemes (keyword integrator) are the spherical steps of
+   SpinIntegrator:
      sib  iterated implicit midpoint (Mentink et al., J. Phys.: Condens.
           Matter 22, 176001 (2010)), a Cayley rotation about the precession
           vector of the normalized midpoint, which keeps every spin length
@@ -88,11 +88,8 @@ FixNVESpinLLG::FixNVESpinLLG(LAMMPS *lmp, int narg, char **arg, int parse) :
     FixNVESpinBase(lmp, narg, arg), bathbit(0), alpha(0.0), temp(0.0), sigma(0.0)
 {
   seed_offset = SEED_OFFSET;
-  if (!parse) return;
-
-  scheme = (strcmp(style, "nve/spin/pc") == 0) ? PC : SIB;
-  if (scheme == SIB) size_vector = 6;
-  parse_args(3, narg, arg);
+  size_vector = 6;
+  if (parse) parse_args(3, narg, arg);
 }
 
 /* ---------------------------------------------------------------------- */

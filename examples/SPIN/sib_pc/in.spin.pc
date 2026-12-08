@@ -1,4 +1,4 @@
-# fcc cobalt: spin-lattice dynamics with a spin bath and fix nve/spin/pc
+# fcc cobalt: spin-lattice dynamics with a spin bath and fix nve/spin/llg
 #
 # All spins are advanced together with the predictor-corrector method.  The
 # damping, temperature and seed of the spin bath come from fix langevin/spin.
@@ -28,7 +28,7 @@ neigh_modify    every 10 check yes delay 20
 fix             prec all precession/spin zeeman 1.0 0.0 0.0 1.0
 fix_modify      prec energy yes
 fix             bath all langevin/spin 300.0 0.1 48279
-fix             integ all nve/spin/pc lattice moving
+fix             integ all nve/spin/llg lattice moving integrator pc
 
 timestep        0.0001
 

@@ -26,8 +26,8 @@
 namespace LAMMPS_NS {
 
 /* ----------------------------------------------------------------------
-   the magnetic interactions as the spin integrators (fix nve/spin/sib,
-   nve/spin/pc, nve/spin/llb, nve/spin/glsd) and fix mc/spin see them: the
+   the magnetic interactions as the spin integrators (fix nve/spin/llg,
+   nve/spin/llb, nve/spin/glsd) and fix mc/spin see them: the
    spin pair styles, fix precession/spin, the fixes acting on the spin
    magnitudes (SpinFieldFix), and fix setforce/spin, with their precession
    field, longitudinal drive, and single-site energy at the current

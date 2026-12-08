@@ -32,7 +32,7 @@ Examples
 .. code-block:: LAMMPS
 
    fix bath all langevin/spin/glsd temp 300.0 lambda 728.0 seed 48279
-   fix move all nve/spin/glsd pc
+   fix move all nve/spin/glsd integrator pc
 
 Description
 """""""""""

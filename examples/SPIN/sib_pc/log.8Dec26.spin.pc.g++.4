@@ -1,5 +1,5 @@
-LAMMPS (30 Sep 2026 - Development - patch_30Sep2026-1072-g1f3f4b18e2-modified)
-# fcc cobalt: spin-lattice dynamics with a spin bath and fix nve/spin/pc
+LAMMPS (30 Sep 2026 - Development - patch_30Sep2026-1076-gfa44144535-modified)
+# fcc cobalt: spin-lattice dynamics with a spin bath and fix nve/spin/llg
 #
 # All spins are advanced together with the predictor-corrector method.  The
 # damping, temperature and seed of the spin bath come from fix langevin/spin.
@@ -19,7 +19,7 @@ Created orthogonal box = (0 0 0) to (14.16 14.16 14.16)
 create_atoms    1 box
 Created 256 atoms
   using lattice units in orthogonal box = (0 0 0) to (14.16 14.16 14.16)
-  create_atoms CPU = 0.002 seconds
+  create_atoms CPU = 0.000 seconds
 
 mass            1 58.93
 set             group all spin/atom/random 31 1.72
@@ -37,7 +37,7 @@ neigh_modify    every 10 check yes delay 20
 fix             prec all precession/spin zeeman 1.0 0.0 0.0 1.0
 fix_modify      prec energy yes
 fix             bath all langevin/spin 300.0 0.1 48279
-fix             integ all nve/spin/pc lattice moving
+fix             integ all nve/spin/llg lattice moving integrator pc
 
 timestep        0.0001
 
@@ -70,29 +70,29 @@ Per MPI rank memory allocation (min/avg/max) = 5.654 | 5.654 | 5.654 Mbytes
    Step          Time           Temp        v_magnorm        PotEng         TotEng    
          0                     0      200.01086034278   0.0623486229526497    -1120.72685973826    -1114.13423437184
        100                  0.01     164.683720056611   0.0650854791597657    -1121.91273296095    -1116.48453736986
-       200                  0.02     88.3031348170843   0.0849833794884761    -1122.25607534173    -1119.34548595908
+       200                  0.02     88.3031348170843   0.0849833794884762    -1122.25607534173    -1119.34548595908
        300                  0.03     39.8943008215497    0.121995458705156    -1123.90724207111    -1122.59227257835
-       400                  0.04     49.8694496013452    0.146699180562749    -1127.99921996619    -1126.35545623312
-       500                  0.05     86.4189248865613    0.205271151564855    -1132.41205632748    -1129.56357302328
+       400                  0.04     49.8694496013453    0.146699180562749    -1127.99921996619    -1126.35545623312
+       500                  0.05     86.4189248865614    0.205271151564855    -1132.41205632748    -1129.56357302328
        600                  0.06     106.597235868676    0.221961754623097    -1135.79870025299    -1132.28511284092
-       700                  0.07     105.032091295648    0.242947018930454     -1138.6897674884    -1135.22776933402
-       800                  0.08     103.763403627708     0.28588665515738    -1141.41269655237    -1137.99251603972
-       900                  0.09      113.63929909039    0.305030898575024    -1144.81412588508    -1141.06842265416
-      1000                   0.1     123.299971835887    0.330919059000506     -1146.8926984746    -1142.82856655391
-Loop time of 0.896124 on 4 procs for 1000 steps with 256 atoms
+       700                  0.07     105.032091295648    0.242947018930453     -1138.6897674884    -1135.22776933402
+       800                  0.08     103.763403627709     0.28588665515738    -1141.41269655237    -1137.99251603972
+       900                  0.09     113.639299090391    0.305030898575023    -1144.81412588508    -1141.06842265416
+      1000                   0.1     123.299971835888    0.330919059000506     -1146.8926984746    -1142.82856655391
+Loop time of 0.365799 on 4 procs for 1000 steps with 256 atoms
 
-Performance: 9.642 ns/day, 2.489 hours/ns, 1115.917 timesteps/s, 285.675 katom-step/s
-86.7% CPU use with 4 MPI tasks x no OpenMP threads
+Performance: 23.620 ns/day, 1.016 hours/ns, 2733.741 timesteps/s, 699.838 katom-step/s
+98.8% CPU use with 4 MPI tasks x no OpenMP threads
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Pair    | 0.24198    | 0.24909    | 0.25448    |   0.9 | 27.80
-Neigh   | 0.0018065  | 0.0023766  | 0.0039183  |   1.8 |  0.27
-Comm    | 0.17749    | 0.18989    | 0.19691    |   1.7 | 21.19
-Output  | 0.00043971 | 0.00044949 | 0.00045717 |   0.0 |  0.05
-Modify  | 0.44446    | 0.44822    | 0.45345    |   0.5 | 50.02
-Other   |            | 0.0061     |            |       |  0.68
+Pair    | 0.091599   | 0.095941   | 0.10173    |   1.2 | 26.23
+Neigh   | 0.00086387 | 0.00099897 | 0.0010673  |   0.0 |  0.27
+Comm    | 0.078153   | 0.083829   | 0.088066   |   1.2 | 22.92
+Output  | 0.00029796 | 0.0003023  | 0.00030558 |   0.0 |  0.08
+Modify  | 0.18268    | 0.18299    | 0.18336    |   0.1 | 50.02
+Other   |            | 0.001741   |            |       |  0.48
 
 Nlocal:             64 ave          71 max          58 min
 Histogram: 1 0 1 0 0 0 1 0 0 1

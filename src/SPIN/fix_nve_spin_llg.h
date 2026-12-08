@@ -18,8 +18,7 @@
 
 #ifdef FIX_CLASS
 // clang-format off
-FixStyle(nve/spin/sib,FixNVESpinLLG);
-FixStyle(nve/spin/pc,FixNVESpinLLG);
+FixStyle(nve/spin/llg,FixNVESpinLLG);
 // clang-format on
 #else
 

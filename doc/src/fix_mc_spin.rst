@@ -157,7 +157,7 @@ page for more info.
 
 This fix requires :doc:`atom_style spin <atom_style>` and atom IDs.  It
 cannot be used together with a spin integrator, a spin thermostat,
-:doc:`fix setforce/spin <fix_setforce_spin>`, or the spin transfer
+:doc:`fix setforce/spin <fix_setforce>`, or the spin transfer
 torque of fix precession/spin.  The energies of other fixes that act on
 the spins are not included.
 

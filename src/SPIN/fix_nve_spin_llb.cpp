@@ -30,8 +30,8 @@
 
    Transverse channel: the Landau-Lifshitz-Gilbert equation of the spin
    direction on the sphere of the current radius, as integrated by fix
-   nve/spin/sib and fix nve/spin/pc (FixNVESpinLLG, from which this class
-   derives), with damping alpha_perp and thermal field variance
+   nve/spin/llg (FixNVESpinLLG, from which this class derives), with
+   damping alpha_perp and thermal field variance
    2 alpha_perp kT / (hbar dt).
 
    Longitudinal channel: Langevin dynamics of u = ln R,
@@ -44,8 +44,7 @@
    measure of d^3S.  R = exp(u) stays positive, and the noise is additive,
    so there is no ambiguity of interpretation.  The measure term belongs to
    the noise and is omitted without it.  With alpha_par = 0 the magnitudes
-   are fixed and the fix integrates the same equation as fix nve/spin/sib
-   or nve/spin/pc.
+   are fixed and the fix integrates the same equation as fix nve/spin/llg.
 
    Each timestep is split symmetrically.  Without thermal noise, or with
    keyword thermal field, it consists of half a longitudinal step, a full
@@ -58,9 +57,9 @@
    and half a longitudinal step without noise.  The noise of both channels
    then enters exactly, without the reduction by the implicit steps, which
    removes the errors of first order in the timestep of the sampled
-   distributions.  With scheme sib both channels use the implicit midpoint
-   rule, solved by iteration; with scheme pc both use the
-   predictor-corrector (Heun) method (see spin_integrator.cpp).
+   distributions.  With integrator sib (the default) both channels use the
+   implicit midpoint rule, solved by iteration; with integrator pc both use
+   the predictor-corrector (Heun) method (see spin_integrator.cpp).
 ------------------------------------------------------------------------- */
 
 #include "fix_nve_spin_llb.h"
@@ -84,16 +83,13 @@ FixNVESpinLLB::FixNVESpinLLB(LAMMPS *lmp, int narg, char **arg) :
     FixNVESpinLLG(lmp, narg, arg, 0), alpha_par(0.0), kt_long(0.0), user_alpha_perp(0),
     user_alpha_par(0), alpha_perp_user(0.0), alpha_par_user(0.0)
 {
-  if (narg < 4) utils::missing_cmd_args(FLERR, std::string("fix ") + style, error);
-  scheme = parse_scheme(arg[3], 3);
-
   // the random numbers of the bath are drawn here only, so no offset is needed
 
   seed_offset = 0;
   check_parallel = 1;
   size_vector = 6;
 
-  parse_args(4, narg, arg);
+  parse_args(3, narg, arg);
 }
 
 /* ---------------------------------------------------------------------- */

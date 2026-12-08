@@ -8,22 +8,18 @@ Syntax
 
 .. code-block:: LAMMPS
 
-   fix ID group-ID nve/spin/glsd scheme keyword values ...
+   fix ID group-ID nve/spin/glsd keyword values ...
 
 * ID, group-ID are documented in :doc:`fix <fix>` command
 * nve/spin/glsd = style name of this fix command
-* scheme = *sib* or *pc*
-
-  .. parsed-literal::
-
-       *sib* = implicit midpoint method
-       *pc* = predictor-corrector method
-
 * zero or more keyword/value pairs may be appended
-* keyword = *lattice* or *field* or *thermal* or *precession* or *g* or *pscale* or *lambda* or *maxiter* or *tol*
+* keyword = *integrator* or *lattice* or *field* or *thermal* or *precession* or *g* or *pscale* or *lambda* or *maxiter* or *tol*
 
   .. parsed-literal::
 
+       *integrator* value = *sib* or *pc*
+         sib = implicit midpoint method, solved by iteration
+         pc = predictor-corrector method
        *lattice* value = *moving* or *frozen*
          moving = integrate the spins and the atomic positions
          frozen = integrate the spins only
@@ -36,15 +32,15 @@ Syntax
          field = thermal noise added within the step
        *precession* value = *larmor* or *lammps*
          larmor = precession rate g/hbar times the field, independent of the spin magnitude
-         lammps = precession rate |S|/hbar times the field, as in fix nve/spin/sib
+         lammps = precession rate \|S\|/hbar times the field, as in fix nve/spin/llg
        *g* value = g factor of the Larmor precession (default 2)
        *pscale* value = factor multiplying the precession rate (default 1)
        *lambda* value = mobility of the spin vectors (Bohr magneton^2/(energy*time)),
                         only without fix langevin/spin/glsd
        *maxiter* value = N
-         N = largest number of field evaluations of one implicit step (scheme *sib*)
+         N = largest number of field evaluations of one implicit step (*integrator sib*)
        *tol* value = delta
-         delta = convergence criterion of an implicit step, in Bohr magnetons (scheme *sib*)
+         delta = convergence criterion of an implicit step, in Bohr magnetons (*integrator sib*)
 
 Examples
 """"""""
@@ -53,9 +49,9 @@ Examples
 
    fix well all landau/spin -0.110 0.0094 c 0.00079
    fix bath all langevin/spin/glsd temp 300.0 lambda 728.0 seed 48279
-   fix move all nve/spin/glsd pc lattice frozen
+   fix move all nve/spin/glsd lattice frozen integrator pc
 
-   fix move all nve/spin/glsd sib field global precession lammps tol 1.0e-6
+   fix move all nve/spin/glsd field global precession lammps tol 1.0e-6
 
 Description
 """""""""""
@@ -85,8 +81,8 @@ With *precession larmor* (the default), :math:`\Gamma_i = g/\hbar`, the
 precession of a magnetic moment with *g* Bohr magnetons per
 :math:`\hbar` of angular momentum, independent of the spin magnitude.
 With *precession lammps*, :math:`\Gamma_i = |\vec{S}_i|/\hbar`: the
-precession of the fixed-length integrators :doc:`fix nve/spin/sib
-<fix_nve_spin_sib>` and :doc:`fix nve/spin/llb <fix_nve_spin_llb>`, in
+precession of the fixed-length integrators :doc:`fix nve/spin/llg
+<fix_nve_spin_llg>` and :doc:`fix nve/spin/llb <fix_nve_spin_llb>`, in
 which the precession rate of the spin direction is the magnetic force
 *fm* of the SPIN package itself.  The keyword *pscale* multiplies
 :math:`\Gamma_i`, for example by :math:`1/(1+\alpha^2)` to reproduce
@@ -113,15 +109,15 @@ Each timestep is split as in fix nve/spin/llb.  With thermal noise and
 deterministic equation, the noise of a full timestep, which is additive
 and therefore exact, and another half step of the deterministic
 equation.  With *thermal field*, the noise of a full timestep is added
-within the step.  With scheme *pc*, the deterministic steps use the
+within the step.  With *integrator pc*, the deterministic steps use the
 predictor-corrector (Heun) method, with two field evaluations per half
-step.  With scheme *sib*, they use the implicit midpoint method, solved
+step.  With *integrator sib* (the default), they use the implicit midpoint method, solved
 by repeated iteration until no component of a spin vector changes by
 more than *delta* or *N* field evaluations have been done; the implicit
 midpoint method keeps the spin magnitudes exactly for the precession
 alone.  When the atoms move, their positions are integrated with velocity
-Verlet as in :doc:`fix nve/spin/sib <fix_nve_spin_sib>`.  The *field*
-keyword works as for fix nve/spin/sib.
+Verlet as in :doc:`fix nve/spin/llg <fix_nve_spin_llg>`.  The *field*
+keyword works as for fix nve/spin/llg.
 
 Atoms of zero spin magnitude at the start of a timestep, such as
 non-magnetic atoms, are not moved.  Start magnetic atoms from a finite
@@ -143,8 +139,8 @@ Restart, fix_modify, output, run start/stop, minimize info
 """"""""""""""""""""""""""""""""""""""""""""""""""""""""""
 
 This fix writes the state of the random number generators to
-:doc:`binary restart files <restart>`, as :doc:`fix nve/spin/sib
-<fix_nve_spin_sib>` does.  None of the :doc:`fix_modify <fix_modify>`
+:doc:`binary restart files <restart>`, as :doc:`fix nve/spin/llg
+<fix_nve_spin_llg>` does.  None of the :doc:`fix_modify <fix_modify>`
 options are relevant to this fix.
 
 This fix computes a global vector of 7 values, which can be accessed by
@@ -182,8 +178,8 @@ Related commands
 Default
 """""""
 
-The keyword defaults are lattice = moving, field = auto, thermal =
-split, precession = larmor, g = 2.0, pscale = 1.0, lambda = 0.0,
+The keyword defaults are integrator = sib, lattice = moving, field =
+auto, thermal = split, precession = larmor, g = 2.0, pscale = 1.0, lambda = 0.0,
 maxiter = 10, and tol = 1.0e-12.
 
 ----------

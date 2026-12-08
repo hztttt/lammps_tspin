@@ -27,12 +27,12 @@
 
    The derived classes define the equation of motion of the spins, its bath,
    and the splitting of a spin step (advance_spins()):
-     fix nve/spin/sib, nve/spin/pc  Landau-Lifshitz-Gilbert (FixNVESpinLLG)
-     fix nve/spin/llb               Landau-Lifshitz-Bloch (FixNVESpinLLB)
-     fix nve/spin/glsd              generalized Langevin spin dynamics
-                                    (FixNVESpinGLSD)
-   The numerical schemes sib and pc of the spin steps are those of
-   SpinIntegrator, and the magnetic interactions those of SpinHamiltonian.
+     fix nve/spin/llg   Landau-Lifshitz-Gilbert (FixNVESpinLLG)
+     fix nve/spin/llb   Landau-Lifshitz-Bloch (FixNVESpinLLB)
+     fix nve/spin/glsd  generalized Langevin spin dynamics (FixNVESpinGLSD)
+   Keyword integrator selects the numerical scheme of the spin steps, sib
+   (the default) or pc, both provided by SpinIntegrator; the magnetic
+   interactions are those of SpinHamiltonian.
 
    The atom positions are integrated with velocity Verlet, the spin update
    being placed in the middle of the position update: a half-step velocity
@@ -108,7 +108,12 @@ FixNVESpinBase::~FixNVESpinBase()
 void FixNVESpinBase::parse_args(int iarg, int narg, char **arg)
 {
   while (iarg < narg) {
-    if (strcmp(arg[iarg], "lattice") == 0) {
+    if (strcmp(arg[iarg], "integrator") == 0) {
+      if (iarg + 2 > narg)
+        utils::missing_cmd_args(FLERR, std::string("fix ") + style + " integrator", error);
+      scheme = parse_scheme(arg[iarg + 1], iarg + 1);
+      iarg += 2;
+    } else if (strcmp(arg[iarg], "lattice") == 0) {
       if (iarg + 2 > narg)
         utils::missing_cmd_args(FLERR, std::string("fix ") + style + " lattice", error);
       const std::string value = arg[iarg + 1];
@@ -166,14 +171,14 @@ void FixNVESpinBase::parse_args(int iarg, int narg, char **arg)
 }
 
 /* ----------------------------------------------------------------------
-   numerical scheme named by argument iarg with the text value
+   numerical scheme of keyword integrator, given by argument iarg
 ------------------------------------------------------------------------- */
 
 int FixNVESpinBase::parse_scheme(const char *value, int iarg)
 {
   if (strcmp(value, "sib") == 0) return SIB;
   if (strcmp(value, "pc") == 0) return PC;
-  error->all(FLERR, iarg, "Unknown fix {} scheme: {}", style, value);
+  error->all(FLERR, iarg, "Unknown fix {} integrator: {}", style, value);
   return SIB;
 }
 

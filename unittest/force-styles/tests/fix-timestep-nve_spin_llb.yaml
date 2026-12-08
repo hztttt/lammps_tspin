@@ -15,7 +15,7 @@ pre_commands: ""
 post_commands: |
   fix test all precession/spin zeeman 10.0 0.0 0.0 1.0 anisotropy 0.001 0.0 1.0 0.0
   fix well all landau/spin -0.44 0.05
-  fix move solute nve/spin/llb sib lattice moving alpha_perp 0.1 alpha_par 0.1 tol 1e-14
+  fix move solute nve/spin/llb lattice moving alpha_perp 0.1 alpha_par 0.1 tol 1e-14 integrator sib
 input_file: in.spin
 input_coeffs: coeffs.spin
 natoms: 54

@@ -41,9 +41,10 @@
    thermal split (the default), half a step of the deterministic equation,
    the noise of a full step, which is exact since it is additive, and half
    a deterministic step.  The deterministic steps are the cartesian steps
-   of SpinIntegrator: with scheme pc the predictor-corrector (Heun) method,
-   with scheme sib the implicit midpoint rule, solved by iteration, which
-   keeps |S| exactly for the precession alone.  Atoms of zero spin magnitude
+   of SpinIntegrator: with integrator sib (the default) the implicit
+   midpoint rule, solved by iteration, which keeps |S| exactly for the
+   precession alone, with integrator pc the predictor-corrector (Heun)
+   method.  Atoms of zero spin magnitude
    at the start of a step, such as non-magnetic atoms, are not moved.
 ------------------------------------------------------------------------- */
 
@@ -71,14 +72,11 @@ FixNVESpinGLSD::FixNVESpinGLSD(LAMMPS *lmp, int narg, char **arg) :
     FixNVESpinBase(lmp, narg, arg), pscale(1.0), lambda(0.0), kt(0.0), lambda_user(0.0),
     user_lambda(0), rmin_run(0.0)
 {
-  if (narg < 4) utils::missing_cmd_args(FLERR, std::string("fix ") + style, error);
-  scheme = parse_scheme(arg[3], 3);
-
   larmor = 1;
   check_parallel = 1;
   size_vector = 7;
 
-  parse_args(4, narg, arg);
+  parse_args(3, narg, arg);
 }
 
 /* ---------------------------------------------------------------------- */

@@ -347,8 +347,7 @@ accelerated styles exist.
 * :doc:`nve/spin <fix_nve_spin>` - NVE for a spin or spin-lattice system
 * :doc:`nve/spin/glsd <fix_nve_spin_glsd>` - generalized Langevin dynamics of spin vectors with variable magnitude
 * :doc:`nve/spin/llb <fix_nve_spin_llb>` - Landau-Lifshitz-Bloch dynamics of spins with variable magnitude
-* :doc:`nve/spin/pc <fix_nve_spin_sib>` - predictor-corrector integration of a spin or spin-lattice system
-* :doc:`nve/spin/sib <fix_nve_spin_sib>` - semi-implicit midpoint integration of a spin or spin-lattice system
+* :doc:`nve/spin/llg <fix_nve_spin_llg>` - Landau-Lifshitz-Gilbert dynamics of a spin or spin-lattice system, all spins advanced together
 * :doc:`nve/tspin <fix_nve_tspin>` - NVE for inertial spin dynamics with a dynamical spin modulus
 * :doc:`nph/tspin <fix_nvt_tspin>` - NPH for inertial spin dynamics
 * :doc:`npt/tspin <fix_nvt_tspin>` - NPT for inertial spin dynamics

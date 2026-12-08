@@ -1,4 +1,4 @@
-# fcc cobalt: spin-lattice dynamics at constant energy with fix nve/spin/sib
+# fcc cobalt: spin-lattice dynamics at constant energy with fix nve/spin/llg
 #
 # All spins are advanced together with the semi-implicit midpoint method.
 # f_integ[4] is the average number of magnetic field evaluations per timestep.
@@ -28,7 +28,7 @@ neigh_modify    every 10 check yes delay 20
 
 fix             prec all precession/spin zeeman 1.0 0.0 0.0 1.0
 fix_modify      prec energy yes
-fix             integ all nve/spin/sib lattice moving
+fix             integ all nve/spin/llg lattice moving integrator sib
 
 timestep        0.0001
 

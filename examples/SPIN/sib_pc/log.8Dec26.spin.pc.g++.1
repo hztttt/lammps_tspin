@@ -1,5 +1,5 @@
-LAMMPS (30 Sep 2026 - Development - patch_30Sep2026-1072-g1f3f4b18e2-modified)
-# fcc cobalt: spin-lattice dynamics with a spin bath and fix nve/spin/pc
+LAMMPS (30 Sep 2026 - Development - patch_30Sep2026-1076-gfa44144535-modified)
+# fcc cobalt: spin-lattice dynamics with a spin bath and fix nve/spin/llg
 #
 # All spins are advanced together with the predictor-corrector method.  The
 # damping, temperature and seed of the spin bath come from fix langevin/spin.
@@ -37,7 +37,7 @@ neigh_modify    every 10 check yes delay 20
 fix             prec all precession/spin zeeman 1.0 0.0 0.0 1.0
 fix_modify      prec energy yes
 fix             bath all langevin/spin 300.0 0.1 48279
-fix             integ all nve/spin/pc lattice moving
+fix             integ all nve/spin/llg lattice moving integrator pc
 
 timestep        0.0001
 
@@ -69,30 +69,30 @@ Neighbor list info ...
 Per MPI rank memory allocation (min/avg/max) = 5.708 | 5.708 | 5.708 Mbytes
    Step          Time           Temp        v_magnorm        PotEng         TotEng    
          0                     0      200.01086034278   0.0623486229526497    -1120.72685973834    -1114.13423437192
-       100                  0.01      164.51045621209   0.0884276583010798    -1122.33173860116    -1116.90925401804
+       100                  0.01      164.51045621209   0.0884276583010799    -1122.33173860116    -1116.90925401804
        200                  0.02     88.4950557824239    0.108536905587552     -1123.2989512458    -1120.38203589153
        300                  0.03     40.1845677190253    0.161098237122978     -1125.8437591039    -1124.51922202611
-       400                  0.04      50.559051217402    0.203213205687215    -1129.27712934514    -1127.61063542083
-       500                  0.05     86.6695918830148    0.251342410768894    -1134.09611509202    -1131.23936946848
+       400                  0.04      50.559051217402    0.203213205687216    -1129.27712934514    -1127.61063542083
+       500                  0.05     86.6695918830147    0.251342410768894    -1134.09611509202    -1131.23936946848
        600                  0.06     106.494522485942     0.29376703784456    -1138.01300535855     -1134.5028035169
        700                  0.07     105.538563769298    0.336319298405623    -1140.80283061858    -1137.32413845433
        800                  0.08     104.973768559581    0.378647035187739    -1143.79989564841    -1140.33981988938
-       900                  0.09       114.4989469156    0.434186293639702    -1147.45372543268    -1143.67968706012
+       900                  0.09       114.4989469156    0.434186293639701    -1147.45372543268    -1143.67968706012
       1000                   0.1     122.936601222732    0.483749267583178    -1149.89624794053    -1145.84409320107
-Loop time of 1.04186 on 1 procs for 1000 steps with 256 atoms
+Loop time of 0.395318 on 1 procs for 1000 steps with 256 atoms
 
-Performance: 8.293 ns/day, 2.894 hours/ns, 959.820 timesteps/s, 245.714 katom-step/s
-92.2% CPU use with 1 MPI tasks x no OpenMP threads
+Performance: 21.856 ns/day, 1.098 hours/ns, 2529.606 timesteps/s, 647.579 katom-step/s
+87.5% CPU use with 1 MPI tasks x no OpenMP threads
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Pair    | 0.56149    | 0.56149    | 0.56149    |   0.0 | 53.89
-Neigh   | 0.006861   | 0.006861   | 0.006861   |   0.0 |  0.66
-Comm    | 0.042504   | 0.042504   | 0.042504   |   0.0 |  4.08
-Output  | 0.00036429 | 0.00036429 | 0.00036429 |   0.0 |  0.03
-Modify  | 0.42866    | 0.42866    | 0.42866    |   0.0 | 41.14
-Other   |            | 0.00198    |            |       |  0.19
+Pair    | 0.19044    | 0.19044    | 0.19044    |   0.0 | 48.17
+Neigh   | 0.0029835  | 0.0029835  | 0.0029835  |   0.0 |  0.75
+Comm    | 0.016704   | 0.016704   | 0.016704   |   0.0 |  4.23
+Output  | 0.00014362 | 0.00014362 | 0.00014362 |   0.0 |  0.04
+Modify  | 0.17582    | 0.17582    | 0.17582    |   0.0 | 44.48
+Other   |            | 0.009223   |            |       |  2.33
 
 Nlocal:            256 ave         256 max         256 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
@@ -107,4 +107,4 @@ Total # of neighbors = 12870
 Ave neighs/atom = 50.273438
 Neighbor list builds = 7
 Dangerous builds = 0
-Total wall time: 0:00:01
+Total wall time: 0:00:00
