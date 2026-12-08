@@ -93,24 +93,38 @@ temperature-dependent parameters of the macroscopic LLB equation
 velocity.  With :math:`\alpha_\parallel = 0` the magnitudes stay fixed,
 and the fix integrates the same equations as fix nve/spin/llg.
 
-The longitudinal force *L* is collected from the terms whose energy
-depends on the spin magnitudes:
+The longitudinal force is the component along the spin of the magnetic
+force in the convention of :doc:`fix nve/tspin <fix_nve_tspin>`,
+
+.. math::
+
+   |\vec{S}_i| L_i = \vec{s}_i \cdot \vec{fm}_i, \qquad
+   \vec{fm}_i = \frac{|\vec{S}_i|}{\hbar}
+   \left(-\frac{\partial E}{\partial\vec{S}_i}\right).
+
+It comes from the terms whose energy depends on the spin magnitudes:
 
 * :doc:`fix landau/spin <fix_landau_spin>` and :doc:`fix spring/tspin
   <fix_spring_tspin>`,
-* the Zeeman term of :doc:`fix precession/spin <fix_precession_spin>`;
-  its anisotropy terms depend on the spin direction only,
+* the Zeeman term of :doc:`fix precession/spin <fix_precession_spin>`,
 * spin pair styles that provide the derivative of the energy with
   respect to the full spin vector, such as :doc:`pair_style
-  spin/dipole/cut <pair_spin_dipole>`; the energies of the other spin pair
-  styles depend on the spin directions only and contribute nothing,
+  spin/dipole/cut <pair_spin_dipole>`,
 * with *field global*, a pair style that is not part of the SPIN package,
   such as *pair_style deepspin* of DeePMD-kit.  Its magnetic force must
-  follow the convention of :doc:`fix nve/tspin <fix_nve_tspin>`, i.e.
-  include the derivative with respect to the spin magnitude.
+  follow the convention of fix nve/tspin, i.e. include the derivative
+  with respect to the spin magnitude.
 
-Without a term that keeps the spin magnitudes finite, such as fix
-landau/spin, the magnitudes grow without limit at finite temperature.
+The energies of the other spin pair styles and of the anisotropy terms
+of fix precession/spin depend on the spin directions only.  Their
+magnetic force is computed with the spin direction treated as a free
+vector and has a component along the spin, which is not a force on the
+magnitude; the fix removes it.
+
+With :math:`\alpha_\parallel > 0`, the fix stops with an error unless a
+term other than the Zeeman term depends on the spin magnitudes.  The
+energy must also keep the magnitudes finite, which usually requires fix
+landau/spin; otherwise they grow without limit at finite temperature.
 Spins with zero magnitude keep it, since the logarithm of the magnitude
 is undefined; start them from a finite magnitude.
 
@@ -213,7 +227,10 @@ with the inertial spin dynamics commands, with :doc:`fix setforce/spin
 <fix_setforce>`, or with :doc:`fix langevin/spin
 <fix_langevin_spin>`.  With *field global*, the spin pair styles must
 either all provide the derivative with respect to the full spin vector
-or none of them.
+or none of them.  In the latter case no other pair style may add to the
+magnetic force, which is checked at the first timestep of each run: a
+pair style such as *pair_style deepspin* cannot be combined with spin
+pair styles whose energies depend on the spin directions only.
 
 With thermal noise, each processor draws its own random numbers for its
 atoms in the order in which it stores them, so the trajectories depend on

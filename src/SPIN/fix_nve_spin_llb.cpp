@@ -38,8 +38,9 @@
 
        du = alpha_par [ R L + 3 kT/hbar ] dt + sqrt(2 alpha_par kT dt/hbar) xi,
 
-   with the longitudinal drive L = (1/hbar)(-dE/dR) at fixed direction (see
-   SpinHamiltonian::longitudinal_drive()).  Its stationary density
+   with the longitudinal drive L = (1/hbar)(-dE/dR) at fixed direction.
+   R L = s.fm is the component along the spin of the magnetic force
+   fm = |S|/hbar (-dE/dS) (see SpinForce).  Its stationary density
    exp(3u - E/kT) du equals R^2 exp(-E/kT) dR, the 3 kT/hbar term being the
    measure of d^3S.  R = exp(u) stays positive, and the noise is additive,
    so there is no ambiguity of interpretation.  The measure term belongs to
@@ -69,7 +70,7 @@
 #include "force.h"
 #include "modify.h"
 #include "random_mars.h"
-#include "spin_hamiltonian.h"
+#include "spin_force.h"
 #include "spin_integrator.h"
 
 #include <cmath>
@@ -125,7 +126,7 @@ void FixNVESpinLLB::init()
   // fix setforce/spin overwrites the field, which has no meaning for the
   // spin magnitudes
 
-  if (ham->setforce_fix)
+  if (spinforce->setforce_fix)
     error->all(FLERR, Error::NOLASTLINE, "Fix {} cannot be used with fix setforce/spin", style);
 
   // the Larmor precession scales the precession by the field alone; a thermal
@@ -136,7 +137,14 @@ void FixNVESpinLLB::init()
     error->all(FLERR, Error::NOLASTLINE,
                "Fix {} precession larmor requires thermal split with thermal noise", style);
 
-  ham->init_longitudinal();
+  // moving spin magnitudes need an energy that depends on them
+
+  spinforce->classify();
+  if ((alpha_par > 0.0) && !spinforce->magnitude_energy())
+    error->all(FLERR, Error::NOLASTLINE,
+               "Fix {} with alpha_par > 0 needs an energy that depends on the spin magnitudes, "
+               "such as fix landau/spin",
+               style);
 }
 
 /* ----------------------------------------------------------------------
@@ -225,12 +233,16 @@ void FixNVESpinLLB::advance_spins()
 }
 
 /* ----------------------------------------------------------------------
-   du/dt of local atom i, u = ln |S|, without the noise
+   du/dt of local atom i, u = ln |S|, without the noise, with R L = s.fm
 ------------------------------------------------------------------------- */
 
 double FixNVESpinLLB::longitudinal_rate(int i)
 {
-  return alpha_par * (atom->sp[i][3] * ham->longitudinal_drive(i) + 3.0 * kt_long / hbar);
+  double fmi[3];
+  spinforce->magnetic_force(i, fmi, SpinForce::LONGITUDINAL);
+  const double *s = atom->sp[i];
+  const double rl = fmi[0] * s[0] + fmi[1] * s[1] + fmi[2] * s[2];
+  return alpha_par * (rl + 3.0 * kt_long / hbar);
 }
 
 /* ----------------------------------------------------------------------
@@ -247,7 +259,7 @@ void FixNVESpinLLB::longitudinal(double h, int with_noise)
   if (with_noise && random && (sigma_long > 0.0))
     noise_of = [this, sigma_long]() { return sigma_long * random->gaussian(); };
   auto rate = [this](int i) { return longitudinal_rate(i); };
-  auto refresh = [this]() { ham->refresh_longitudinal(); };
+  auto refresh = [this]() { spinforce->refresh(SpinForce::LONGITUDINAL); };
 
   if (scheme == SIB)
     integrator->magnitude_sib(igroup, groupbit, h, rate, noise_of, refresh);

@@ -85,9 +85,11 @@ class FixMCSpin : public Fix {
   double rsec[3];
   int *stack_head, *stack_foot, *forward_stacks, *backward_stacks;
 
-  class SpinHamiltonian *ham;    // magnetic interactions, shared with the spin integrators
+  std::vector<class FixPrecessionSpin *> precession_fixes;
+  std::vector<class SpinFieldFix *> modulus_fixes;    // fixes with an energy of the spin magnitudes
 
   double bond_energy(int, const double *, int);
+  double single_site_energy(int, const double *);
   double single_spin_energy(int, const double *, double);
   double magnetic_energy();
   double pair_energy_local();

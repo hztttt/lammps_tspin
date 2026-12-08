@@ -31,8 +31,8 @@
      fix nve/spin/llb   Landau-Lifshitz-Bloch (FixNVESpinLLB)
      fix nve/spin/glsd  generalized Langevin spin dynamics (FixNVESpinGLSD)
    Keyword integrator selects the numerical scheme of the spin steps, sib
-   (the default) or pc, both provided by SpinIntegrator; the magnetic
-   interactions are those of SpinHamiltonian.
+   (the default) or pc, both provided by SpinIntegrator; SpinForce
+   evaluates the magnetic force at the configurations these schemes visit.
 
    The atom positions are integrated with velocity Verlet, the spin update
    being placed in the middle of the position update: a half-step velocity
@@ -56,7 +56,7 @@
 #include "math_const.h"
 #include "modify.h"
 #include "random_mars.h"
-#include "spin_hamiltonian.h"
+#include "spin_force.h"
 #include "spin_integrator.h"
 #include "update.h"
 
@@ -72,10 +72,10 @@ static constexpr int MAXSEED = 900000000;
 /* ---------------------------------------------------------------------- */
 
 FixNVESpinBase::FixNVESpinBase(LAMMPS *lmp, int narg, char **arg) :
-    Fix(lmp, narg, arg), scheme(SIB), lattice_flag(1), field_mode(SpinHamiltonian::FIELD_AUTO),
+    Fix(lmp, narg, arg), scheme(SIB), lattice_flag(1), field_mode(SpinForce::FIELD_AUTO),
     noise_split(1), check_parallel(0), field_checked(0), field_check{0.0, 0.0, 0.0}, dtv(0.0),
     dtf(0.0), hbar(0.0), larmor(0), gfactor(2.0), seed_offset(0), random_seed(0),
-    random(nullptr), nsteps(0), ham(nullptr), integrator(nullptr)
+    random(nullptr), nsteps(0), spinforce(nullptr), integrator(nullptr)
 {
   if (!atom->sp_flag) error->all(FLERR, "Fix {} requires atom style spin", style);
 
@@ -86,7 +86,7 @@ FixNVESpinBase::FixNVESpinBase(LAMMPS *lmp, int narg, char **arg) :
   global_freq = 1;
   extvector = 0;
 
-  ham = new SpinHamiltonian(lmp, this);
+  spinforce = new SpinForce(lmp, this);
   integrator = new SpinIntegrator(lmp);
 }
 
@@ -95,7 +95,7 @@ FixNVESpinBase::FixNVESpinBase(LAMMPS *lmp, int narg, char **arg) :
 FixNVESpinBase::~FixNVESpinBase()
 {
   delete random;
-  delete ham;
+  delete spinforce;
   delete integrator;
 }
 
@@ -129,11 +129,11 @@ void FixNVESpinBase::parse_args(int iarg, int narg, char **arg)
         utils::missing_cmd_args(FLERR, std::string("fix ") + style + " field", error);
       const std::string value = arg[iarg + 1];
       if (value == "auto")
-        field_mode = SpinHamiltonian::FIELD_AUTO;
+        field_mode = SpinForce::FIELD_AUTO;
       else if (value == "perspin")
-        field_mode = SpinHamiltonian::FIELD_PERSPIN;
+        field_mode = SpinForce::FIELD_PERSPIN;
       else if (value == "global")
-        field_mode = SpinHamiltonian::FIELD_GLOBAL;
+        field_mode = SpinForce::FIELD_GLOBAL;
       else
         error->all(FLERR, iarg + 1, "Unknown fix {} field option: {}", style, value);
       iarg += 2;
@@ -240,9 +240,9 @@ void FixNVESpinBase::init()
       error->all(FLERR, Error::NOLASTLINE, "Fix {} cannot be combined with fix {}", style, other);
   }
 
-  ham->find_contributions();
+  spinforce->find_contributions();
   init_bath();
-  ham->init_field(field_mode);
+  spinforce->init_field(field_mode);
 
   field_checked = 0;
   nsteps = 0;
@@ -297,7 +297,7 @@ void FixNVESpinBase::initial_integrate(int /*vflag*/)
   // this step starts from: verify once per run that it can be rebuilt
 
   if (!field_checked) {
-    ham->check_field(groupbit, check_parallel, check_parallel, field_check);
+    spinforce->check(groupbit, check_parallel, field_check);
     field_checked = 1;
   }
 

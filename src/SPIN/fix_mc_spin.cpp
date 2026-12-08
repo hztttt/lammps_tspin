@@ -78,7 +78,7 @@
 #include "pair_spin_exchange_biquadratic.h"
 #include "pair_spin_neel.h"
 #include "random_mars.h"
-#include "spin_hamiltonian.h"
+#include "spin_field_fix.h"
 #include "update.h"
 
 #include <algorithm>
@@ -99,7 +99,7 @@ FixMCSpin::FixMCSpin(LAMMPS *lmp, int narg, char **arg) :
     nattempt(0.0), mod_naccept(0.0), mod_nattempt(0.0), accept_rate(0.0), mod_accept_rate(0.0),
     epair_cur(0.0), list(nullptr), random(nullptr), image_flag(0), sector_flag(0), nsectors(1),
     nlocal_max(0), rsec{0.0, 0.0, 0.0}, stack_head(nullptr), stack_foot(nullptr),
-    forward_stacks(nullptr), backward_stacks(nullptr), ham(nullptr)
+    forward_stacks(nullptr), backward_stacks(nullptr)
 {
   if (narg < 5) utils::missing_cmd_args(FLERR, "fix mc/spin", error);
   if (!atom->sp_flag) error->all(FLERR, "Fix mc/spin requires atom style spin");
@@ -173,7 +173,6 @@ FixMCSpin::FixMCSpin(LAMMPS *lmp, int narg, char **arg) :
   // the same random numbers; with energy local, each draws its own
 
   random = new RanMars(lmp, energy_global ? seed : seed + comm->me);
-  ham = new SpinHamiltonian(lmp, this);
 }
 
 /* ---------------------------------------------------------------------- */
@@ -181,7 +180,6 @@ FixMCSpin::FixMCSpin(LAMMPS *lmp, int narg, char **arg) :
 FixMCSpin::~FixMCSpin()
 {
   delete random;
-  delete ham;
   memory->destroy(stack_head);
   memory->destroy(stack_foot);
   memory->destroy(forward_stacks);
@@ -237,14 +235,20 @@ void FixMCSpin::init()
       error->all(FLERR, Error::NOLASTLINE, "Fix mc/spin cannot be combined with fix {}", other);
   }
 
-  // the magnetic interactions, shared with the spin integrators; the spin
-  // transfer torque of fix precession/spin is not an energy
+  // the single-site terms: fix precession/spin, whose spin transfer torque
+  // is not an energy, and the fixes with an energy of the spin magnitudes
 
-  ham->find_contributions();
-  for (auto &pfix : ham->precession_fixes)
+  precession_fixes.clear();
+  for (const auto &ifix : modify->get_fix_by_style("^precession/spin$"))
+    if (auto *pfix = dynamic_cast<FixPrecessionSpin *>(ifix)) precession_fixes.push_back(pfix);
+  for (auto &pfix : precession_fixes)
     if (pfix->stt_flag)
       error->all(FLERR, Error::NOLASTLINE,
                  "Fix mc/spin cannot sample the spin transfer torque of fix precession/spin");
+
+  modulus_fixes.clear();
+  for (const auto &ifix : modify->get_fix_list())
+    if (auto *mfix = dynamic_cast<SpinFieldFix *>(ifix)) modulus_fixes.push_back(mfix);
 
   // spin pair styles, their local energy functions, and their cutoffs for
   // each pair of atom types; a sub-style of pair_style hybrid applies only
@@ -259,7 +263,10 @@ void FixMCSpin::init()
   const int ntypes = atom->ntypes;
   auto *hybrid = dynamic_cast<PairHybrid *>(force->pair);
   double cutmax = 0.0;
-  for (auto *ipair : ham->spin_pairs) {
+  for (int m = 1; force->pair; m++) {
+    auto *ipair = dynamic_cast<PairSpin *>(force->pair_match("^spin", 0, m));
+    if (!ipair) break;
+    if (std::find(spin_pairs.begin(), spin_pairs.end(), ipair) != spin_pairs.end()) break;
     int kind = -1;
     const char *cutname = "cut_spin_exchange";
     std::string substyle = "spin/exchange";
@@ -714,8 +721,8 @@ void FixMCSpin::mc_global_spin(int i)
   if (owner) {
     const double so4[4] = {sold[0], sold[1], sold[2], mold};
     const double sn4[4] = {snew[0], snew[1], snew[2], mnew};
-    local[1] = ham->single_site_energy(i, so4);
-    local[2] = ham->single_site_energy(i, sn4);
+    local[1] = single_site_energy(i, so4);
+    local[2] = single_site_energy(i, sn4);
     if (mod_move) local[3] = 2.0 * log(mnew / mold);
     local[4] = mod_move;
     set_spin(i, snew, mnew);
@@ -880,7 +887,30 @@ double FixMCSpin::bond_energy(int i, const double *s, int trial)
 double FixMCSpin::single_spin_energy(int i, const double *s, double smag)
 {
   const double spit[4] = {s[0], s[1], s[2], smag};
-  return bond_energy(i, spit, 1) + ham->single_site_energy(i, spit);
+  return bond_energy(i, spit, 1) + single_site_energy(i, spit);
+}
+
+/* ----------------------------------------------------------------------
+   energy of spin i alone for the spin s (direction and magnitude): fix
+   precession/spin and the fixes acting on the spin magnitude
+------------------------------------------------------------------------- */
+
+double FixMCSpin::single_site_energy(int i, const double *s)
+{
+  double spit[4] = {s[0], s[1], s[2], s[3]};
+  double energy = 0.0;
+  int *mask = atom->mask;
+
+  for (auto &ifix : precession_fixes) {
+    if (!(mask[i] & ifix->groupbit)) continue;
+    if (ifix->zeeman_flag) energy -= ifix->compute_zeeman_energy(spit);
+    if (ifix->aniso_flag) energy -= ifix->compute_anisotropy_energy(spit);
+    if (ifix->cubic_flag) energy -= ifix->compute_cubic_energy(spit);
+    if (ifix->hexaniso_flag) energy -= ifix->compute_hexaniso_energy(spit);
+  }
+  for (auto &ifix : modulus_fixes) energy += ifix->modulus_energy(i, spit[3]);
+
+  return energy;
 }
 
 /* ----------------------------------------------------------------------
@@ -897,7 +927,7 @@ double FixMCSpin::magnetic_energy()
   double local = 0.0;
   for (int i = 0; i < nlocal; i++) {
     if (!(mask[i] & groupbit)) continue;
-    local += ham->single_site_energy(i, sp[i]);
+    local += single_site_energy(i, sp[i]);
     if (!energy_global) local += bond_energy(i, sp[i], 0);
   }
 

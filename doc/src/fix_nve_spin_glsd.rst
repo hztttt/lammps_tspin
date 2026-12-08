@@ -89,13 +89,17 @@ which the precession rate of the spin direction is the magnetic force
 the precession of the Gilbert form of fix nve/spin/llb with the damping
 :math:`\alpha`.
 
-The field :math:`\vec{H}_i` is assembled from the same contributions as
-for :doc:`fix nve/spin/llb <fix_nve_spin_llb>`: its components
-perpendicular to the spin from the magnetic force of the pair styles and
-of :doc:`fix precession/spin <fix_precession_spin>`, and its component
-along the spin from the longitudinal force of the terms whose energy
+The field is obtained from the magnetic force in the convention of
+:doc:`fix nve/tspin <fix_nve_tspin>`,
+:math:`\vec{H}_i = \hbar\,\vec{fm}_i/|\vec{S}_i|`, which is evaluated as
+for :doc:`fix nve/spin/llb <fix_nve_spin_llb>`: the contributions of the
+pair styles and of :doc:`fix precession/spin <fix_precession_spin>`
+whose energy depends on the spin directions only have no component
+along the spin, and that component comes from the terms whose energy
 depends on the spin magnitude, such as :doc:`fix landau/spin
-<fix_landau_spin>`.  The energy must keep the spin magnitudes finite.
+<fix_landau_spin>`.  With :math:`\lambda > 0`, the fix stops with an
+error unless such a term other than the Zeeman term is defined.  The
+energy must keep the spin magnitudes finite.
 
 Compared with fix nve/spin/llb, whose transverse and longitudinal
 mobilities are :math:`\alpha_\perp |\vec{S}|^2/(\hbar(1+\alpha_\perp^2))`

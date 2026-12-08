@@ -32,10 +32,10 @@
    SPIN package, whose precession rate of the direction is the field
    fm = |S|/hbar (-dE/dS) itself.  Keyword pscale multiplies Gamma.
 
-   H is assembled by SpinHamiltonian::gradient(): the components of H
-   perpendicular to the spin from the precession field fm,
-   H_perp = hbar fm_perp / |S|, and the component along the spin from the
-   longitudinal drive L = (1/hbar)(-dE/d|S|), H_par = hbar L.
+   H = hbar fm / |S| is recovered from the magnetic force
+   fm = |S|/hbar (-dE/dS), the convention of fix nve/tspin, which SpinForce
+   evaluates as the full gradient: the contributions whose energy depends
+   on the spin directions only have no component along the spin.
 
    Each timestep is split as in fix nve/spin/llb: with thermal noise and
    thermal split (the default), half a step of the deterministic equation,
@@ -55,7 +55,7 @@
 #include "force.h"
 #include "modify.h"
 #include "random_mars.h"
-#include "spin_hamiltonian.h"
+#include "spin_force.h"
 #include "spin_integrator.h"
 
 #include <algorithm>
@@ -110,10 +110,17 @@ void FixNVESpinGLSD::init()
   // fix setforce/spin overwrites the field, which has no meaning for the
   // spin magnitudes
 
-  if (ham->setforce_fix)
+  if (spinforce->setforce_fix)
     error->all(FLERR, Error::NOLASTLINE, "Fix {} cannot be used with fix setforce/spin", style);
 
-  ham->init_longitudinal();
+  // moving spin magnitudes need an energy that depends on them
+
+  spinforce->classify();
+  if ((lambda > 0.0) && !spinforce->magnitude_energy())
+    error->all(FLERR, Error::NOLASTLINE,
+               "Fix {} with lambda > 0 needs an energy that depends on the spin magnitudes, "
+               "such as fix landau/spin",
+               style);
   rmin_run = BIG;
 }
 
@@ -201,11 +208,14 @@ void FixNVESpinGLSD::glsd_step(double h, int with_noise)
   SpinIntegrator::Noise noise_of;
   if (sig > 0.0) noise_of = [this, sig]() { return sig * random->gaussian(); };
   auto rate = [this](int i, const double *s, double *k) {
-    double hvec[3];
-    ham->gradient(i, hvec);
-    glsd_rate(s, atom->sp[i][3], hvec, k);
+    double fmi[3];
+    spinforce->magnetic_force(i, fmi, SpinForce::FULL);
+    const double smag = atom->sp[i][3];    // > 0: atoms of zero magnitude are not moved
+    const double pref = hbar / smag;
+    const double hvec[3] = {pref * fmi[0], pref * fmi[1], pref * fmi[2]};
+    glsd_rate(s, smag, hvec, k);
   };
-  auto refresh = [this]() { ham->refresh(); };
+  auto refresh = [this]() { spinforce->refresh(SpinForce::FULL); };
 
   if (scheme == SIB)
     integrator->cartesian_sib(igroup, groupbit, h, rate, noise_of, refresh);

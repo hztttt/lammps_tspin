@@ -76,7 +76,7 @@ class FixNVESpinBase : public Fix {
 
   bigint nsteps;    // timesteps in this run
 
-  class SpinHamiltonian *ham;           // magnetic interactions
+  class SpinForce *spinforce;           // magnetic force at the configurations of a step
   class SpinIntegrator *integrator;     // numerical schemes and their diagnostics
 
   void parse_args(int, int, char **);

@@ -458,8 +458,8 @@
 /pair_spin_neel.cpp
 /pair_spin_neel.h
 /spin_field_fix.h
-/spin_hamiltonian.cpp
-/spin_hamiltonian.h
+/spin_force.cpp
+/spin_force.h
 /spin_integrator.cpp
 /spin_integrator.h
 /tspin.h

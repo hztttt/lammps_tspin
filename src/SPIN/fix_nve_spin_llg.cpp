@@ -60,7 +60,7 @@
 #include "force.h"
 #include "modify.h"
 #include "random_mars.h"
-#include "spin_hamiltonian.h"
+#include "spin_force.h"
 #include "spin_integrator.h"
 
 #include <algorithm>
@@ -162,13 +162,13 @@ void FixNVESpinLLG::transverse(double h, int with_noise)
 
   auto omega = [this](int i, const double *s, double *w) {
     double fmi[3];
-    ham->precession_field(i, fmi);
+    spinforce->magnetic_force(i, fmi, SpinForce::RAW);
     fmi[0] += noise[3 * i];
     fmi[1] += noise[3 * i + 1];
     fmi[2] += noise[3 * i + 2];
     transverse_omega(i, s, fmi, w);
   };
-  auto refresh = [this]() { ham->refresh(); };
+  auto refresh = [this]() { spinforce->refresh(SpinForce::RAW); };
 
   if (scheme == SIB)
     integrator->spherical_sib(igroup, groupbit, h, omega, refresh);
@@ -207,10 +207,10 @@ void FixNVESpinLLG::thermal_rotation(double h)
     const double a = damping(i);
     double omega[3];
     llg_omega(sp[i], &noise[3 * i], a, 1.0, omega);
-    if (ham->setforce_fix) {
+    if (spinforce->setforce_fix) {
       double zero[3] = {0.0, 0.0, 0.0};
-      ham->setforce_fix->single_setforce_spin(i, omega);
-      ham->setforce_fix->single_setforce_spin(i, zero);
+      spinforce->setforce_fix->single_setforce_spin(i, omega);
+      spinforce->setforce_fix->single_setforce_spin(i, zero);
       for (int d = 0; d < 3; d++) omega[d] -= zero[d];
     }
 
@@ -289,5 +289,5 @@ void FixNVESpinLLG::llg_omega(const double *s, const double *h, double a, double
 void FixNVESpinLLG::transverse_omega(int i, const double *s, const double *h, double *omega)
 {
   llg_omega(s, h, damping(i), precession_scale(i), omega);
-  if (ham->setforce_fix) ham->setforce_fix->single_setforce_spin(i, omega);
+  if (spinforce->setforce_fix) spinforce->setforce_fix->single_setforce_spin(i, omega);
 }
