@@ -102,8 +102,6 @@ FixMCSpin::FixMCSpin(LAMMPS *lmp, int narg, char **arg) :
     forward_stacks(nullptr), backward_stacks(nullptr), ham(nullptr)
 {
   if (narg < 5) utils::missing_cmd_args(FLERR, "fix mc/spin", error);
-
-  ham = new SpinHamiltonian(lmp, this);
   if (!atom->sp_flag) error->all(FLERR, "Fix mc/spin requires atom style spin");
   if (!atom->tag_enable) error->all(FLERR, "Fix mc/spin requires atom IDs");
 
@@ -175,6 +173,7 @@ FixMCSpin::FixMCSpin(LAMMPS *lmp, int narg, char **arg) :
   // the same random numbers; with energy local, each draws its own
 
   random = new RanMars(lmp, energy_global ? seed : seed + comm->me);
+  ham = new SpinHamiltonian(lmp, this);
 }
 
 /* ---------------------------------------------------------------------- */

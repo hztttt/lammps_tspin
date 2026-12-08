@@ -181,15 +181,13 @@ void FixNVESpinGLSD::advance_spins()
     glsd_step(dtv, 1);
   }
 
-  // smallest spin magnitude after this step, for the output
+  // smallest spin magnitude after a step on this processor, for the output;
+  // the atoms moved by the last step are those of a finite magnitude
 
   const auto &active = integrator->active_atoms();
-  double local = BIG, global = BIG;
   const int n = (int) active.size();
   for (int i = 0; i < n; i++)
-    if (active[i]) local = std::min(local, atom->sp[i][3]);
-  MPI_Allreduce(&local, &global, 1, MPI_DOUBLE, MPI_MIN, world);
-  rmin_run = std::min(rmin_run, global);
+    if (active[i]) rmin_run = std::min(rmin_run, atom->sp[i][3]);
 }
 
 /* ----------------------------------------------------------------------
@@ -250,6 +248,10 @@ void FixNVESpinGLSD::glsd_rate(const double *s, double smag, const double *hvec,
 
 double FixNVESpinGLSD::compute_vector(int n)
 {
-  if (n == 6) return (rmin_run < BIG) ? rmin_run : 0.0;
+  if (n == 6) {
+    double rmin = BIG;
+    MPI_Allreduce(&rmin_run, &rmin, 1, MPI_DOUBLE, MPI_MIN, world);
+    return (rmin < BIG) ? rmin : 0.0;
+  }
   return FixNVESpinBase::compute_vector(n);
 }

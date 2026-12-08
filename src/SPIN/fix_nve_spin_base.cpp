@@ -82,7 +82,7 @@ FixNVESpinBase::FixNVESpinBase(LAMMPS *lmp, int narg, char **arg) :
   time_integrate = 1;
   restart_global = 1;
   vector_flag = 1;
-  size_vector = 3;
+  size_vector = 6;
   global_freq = 1;
   extvector = 0;
 

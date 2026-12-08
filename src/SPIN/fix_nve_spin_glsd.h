@@ -42,7 +42,7 @@ class FixNVESpinGLSD : public FixNVESpinBase {
   double kt;             // kB T of the thermal noise, 0 without it
   double lambda_user;    // mobility given on this fix, for dynamics without a bath
   int user_lambda;       // 1 if lambda was given on this fix
-  double rmin_run;       // smallest spin magnitude after a step in this run
+  double rmin_run;       // smallest spin magnitude after a step in this run, this processor
 
   int parse_extra(int, int, char **) override;
   void init_bath() override;

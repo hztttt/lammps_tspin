@@ -65,7 +65,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstring>
 
 using namespace LAMMPS_NS;
 
@@ -88,7 +87,6 @@ FixNVESpinLLG::FixNVESpinLLG(LAMMPS *lmp, int narg, char **arg, int parse) :
     FixNVESpinBase(lmp, narg, arg), bathbit(0), alpha(0.0), temp(0.0), sigma(0.0)
 {
   seed_offset = SEED_OFFSET;
-  size_vector = 6;
   if (parse) parse_args(3, narg, arg);
 }
 

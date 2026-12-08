@@ -93,7 +93,7 @@ void SpinHamiltonian::find_contributions()
 
   precession_fixes.clear();
   for (const auto &ifix : modify->get_fix_by_style("^precession/spin$"))
-    precession_fixes.push_back(dynamic_cast<FixPrecessionSpin *>(ifix));
+    if (auto *pfix = dynamic_cast<FixPrecessionSpin *>(ifix)) precession_fixes.push_back(pfix);
 
   setforce_fix = nullptr;
   const auto setforce = modify->get_fix_by_style("^setforce/spin$");

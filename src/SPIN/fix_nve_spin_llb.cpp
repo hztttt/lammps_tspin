@@ -87,7 +87,6 @@ FixNVESpinLLB::FixNVESpinLLB(LAMMPS *lmp, int narg, char **arg) :
 
   seed_offset = 0;
   check_parallel = 1;
-  size_vector = 6;
 
   parse_args(3, narg, arg);
 }
