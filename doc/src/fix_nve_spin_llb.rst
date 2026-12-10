@@ -18,7 +18,7 @@ Syntax
   .. parsed-literal::
 
        *integrator* value = *sib* or *pc*
-         sib = semi-implicit midpoint method, solved by iteration
+         sib = midpoint method, solved by iteration
          pc = predictor-corrector method
        *lattice* value = *moving* or *frozen*
          moving = integrate the spins and the atomic positions
@@ -130,8 +130,9 @@ is undefined; start them from a finite magnitude.
 
 Each timestep consists of half a longitudinal step, a full step of the
 directions, and half a longitudinal step.  With *integrator sib* (the
-default), both
-channels use the implicit midpoint method, solved by repeated iteration
+default), the directions use the spherical midpoint method of :doc:`fix
+nve/spin/llg <fix_nve_spin_llg>` and the magnitudes the implicit
+midpoint method, both solved by repeated iteration
 until no change exceeds *delta* or *N* field evaluations have been done;
 for the magnitudes, every iteration after the first is a secant step for
 each spin, which converges also where the longitudinal force changes
@@ -167,8 +168,9 @@ Landau energy with its minimum near 1.74 Bohr magnetons, a field of
 timestep of 0.8 fs, the average magnitude and the average direction
 along the field were within 0.03 and 0.2 percent of the exact values
 with *thermal split* and both integrators.  With *thermal field*, the
-average magnitude was 0.1 percent too large with *integrator sib*, and the
-average direction 1.5 percent (*sib*) and 2.9 percent (*pc*) too large.
+average magnitude was 0.1 percent too large with *integrator sib*, and
+the average direction 2.9 percent too large with *integrator pc* and
+within 0.2 percent with *integrator sib*.
 Verify that the quantities of interest do not change when the timestep
 is reduced.
 

@@ -18,7 +18,7 @@ Syntax
   .. parsed-literal::
 
        *integrator* value = *sib* or *pc*
-         sib = semi-implicit midpoint method, solved by iteration
+         sib = spherical midpoint method, solved by iteration
          pc = predictor-corrector method
        *lattice* value = *moving* or *frozen*
          moving = integrate the spins and the atomic positions
@@ -79,17 +79,28 @@ magnetic potentials whose field has to be computed for the whole system
 at once, such as machine-learning potentials.
 
 The *integrator* keyword selects the numerical method.  With *sib* (the
-default), the fix uses the semi-implicit midpoint method
-:ref:`(Mentink) <Mentink2010>`.  Each spin is rotated about the
-precession vector evaluated at the midpoint between its old and its new
-direction, with a rotation that keeps the spin magnitude exactly.  The
-new directions are found by repeated iteration, which stops when no
-component of any spin direction changes by more than *delta* (keyword
-*tol*), or after *N* field evaluations (keyword *maxiter*).
-The converged step is symmetric in time and, also when the atoms move,
-shows no long-time drift of the energy of an undamped system.  A small value of *maxiter*, such as 2
-or 3, reduces the cost for expensive potentials at the price of a less
-accurate step.
+default), the fix uses the spherical midpoint method
+:ref:`(McLachlan) <McLachlan2014>`,
+
+.. math::
+
+   \vec{s}_i(t+\Delta t) - \vec{s}_i(t) = \Delta t\,\vec{\omega}_i
+   \times \vec{u}_i, \qquad
+   \vec{u}_i = \frac{\vec{s}_i(t) + \vec{s}_i(t+\Delta t)}
+   {|\vec{s}_i(t) + \vec{s}_i(t+\Delta t)|},
+
+with the precession vectors :math:`\vec{\omega}_i` evaluated with all
+spins at their midpoint directions :math:`\vec{u}_i`.  Each spin is
+moved by a rotation, which keeps the spin magnitude exactly, and the new
+directions are found by repeated iteration, starting from the predictor
+of the semi-implicit method of :ref:`(Mentink) <Mentink2010>`.  The
+iteration stops when no component of any spin direction changes by more
+than *delta* (keyword *tol*), or after *N* field evaluations (keyword
+*maxiter*).  The converged step is symmetric in time and, for an
+undamped system with fixed atoms, symplectic: the energy shows no
+long-time drift.  A small value of *maxiter*, such as 2 or 3, reduces
+the cost for expensive potentials at the price of a less accurate step,
+which is not symplectic.
 
 With *pc*, the fix uses the predictor-corrector (Heun) method
 :ref:`(Garcia-Palacios) <GarciaPalacios1998>` with two field
@@ -133,13 +144,14 @@ precession field, drawn once per timestep and kept fixed within it (the
 Stratonovich interpretation of the stochastic equation), with one
 implicit step or two field evaluations per timestep.  Both sample the
 canonical distribution of the spin directions as the timestep goes to
-zero, but with *field* the rotations of the schemes slightly reduce the
-random rotations, and the sampled temperature is too low by a fraction
-of about :math:`c\,D\,\Delta t`, with :math:`c \approx 1.2` for
-*integrator sib* and :math:`c \approx 2.3` for *integrator pc*.  For example,
-for :math:`\alpha = 0.5` at 1000 K and a timestep of 0.2 fs,
-:math:`D\,\Delta t = 0.01`, and near the Curie temperature such a shift
-of the temperature changes the magnetization by several percent.  With
+zero, but with *field* the schemes reproduce the random rotations only
+approximately, and the sampled temperature is too low by a fraction of
+about :math:`c\,D\,\Delta t`, with :math:`c \approx 0.2` for
+*integrator sib* and :math:`c \approx 2.3` for *integrator pc*.  For
+example, for :math:`\alpha = 0.5` at 1000 K and a timestep of 0.2 fs,
+:math:`D\,\Delta t = 0.01`, and near the Curie temperature the shift of
+the temperature with *integrator pc* changes the magnetization by
+several percent.  With
 *split*, no such error was found: for a single spin in a field with
 uniaxial anisotropy, :math:`|c| < 0.1` up to :math:`D\,\Delta t = 0.02`
 with both integrators.
@@ -236,6 +248,11 @@ The keyword defaults are integrator = sib, lattice = moving, field =
 auto, thermal = split, maxiter = 10, and tol = 1.0e-12.
 
 ----------
+
+.. _McLachlan2014:
+
+**(McLachlan)** R. I. McLachlan, K. Modin, and O. Verdier, Phys. Rev. E,
+89, 061301 (2014).
 
 .. _Mentink2010:
 

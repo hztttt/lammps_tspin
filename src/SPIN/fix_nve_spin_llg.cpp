@@ -27,9 +27,11 @@
    those of fix langevin/spin, which only holds these parameters here.  The
    numerical schemes (keyword integrator) are the spherical steps of
    SpinIntegrator:
-     sib  iterated implicit midpoint (Mentink et al., J. Phys.: Condens.
-          Matter 22, 176001 (2010)), a Cayley rotation about the precession
-          vector of the normalized midpoint, which keeps every spin length
+     sib  spherical midpoint rule (McLachlan et al., Phys. Rev. E 89,
+          061301 (2014)), solved by iterated Cayley rotations about the
+          precession vector of the normalized midpoint, which keep every
+          spin length; the first iteration is the predictor of Mentink et
+          al., J. Phys.: Condens. Matter 22, 176001 (2010)
      pc   predictor-corrector (Heun), two field evaluations per step
 
    The thermal part of the equation alone is rotational diffusion of every

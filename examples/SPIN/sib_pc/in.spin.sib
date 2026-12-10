@@ -1,6 +1,6 @@
 # fcc cobalt: spin-lattice dynamics at constant energy with fix nve/spin/llg
 #
-# All spins are advanced together with the semi-implicit midpoint method.
+# All spins are advanced together with the spherical midpoint method.
 # f_integ[4] is the average number of magnetic field evaluations per timestep.
 # The conserved quantity is etotal, which includes the Zeeman energy through
 # fix_modify energy yes.

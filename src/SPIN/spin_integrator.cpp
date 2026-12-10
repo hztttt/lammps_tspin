@@ -29,11 +29,14 @@
    of the step and the implicit equation solved by fixed-point iteration,
    one field evaluation per iteration, until the largest change of a spin
    falls below the tolerance or after maxiter iterations.
-     spherical:  s(t+h) = Cayley[ omega(s_mid), h ] s(t),
+     spherical:  s(t+h) - s(t) = h omega(s_mid) x s_mid,
                  s_mid = (s(t) + s(t+h)) / |s(t) + s(t+h)|,
-                 the semi-implicit scheme of Mentink et al., J. Phys.:
-                 Condens. Matter 22, 176001 (2010), iterated; the Cayley
-                 rotation keeps every spin length exactly
+                 the spherical midpoint rule of McLachlan et al., Phys.
+                 Rev. E 89, 061301 (2014), which is symplectic; each
+                 iteration is a Cayley rotation, which keeps every spin
+                 length exactly, and the first one is the predictor of the
+                 semi-implicit scheme of Mentink et al., J. Phys.: Condens.
+                 Matter 22, 176001 (2010)
      magnitude:  u(t+h) = u(t) + h du/dt( exp[(u(t) + u(t+h))/2] ) + noise,
                  u = ln |S|, with secant steps (see magnitude_sib())
      cartesian:  S(t+h) = S(t) + h dS/dt( [S(t) + S(t+h)]/2 ) + noise
@@ -144,12 +147,25 @@ void SpinIntegrator::spherical_sib(int igroup, int groupbit, double h, const Ome
     }
     refresh(update);
 
+    // the Cayley rotation over h' is s(t+h) - s(t) = h' omega x sbar, with
+    // the chord midpoint sbar = (s(t) + s(t+h))/2 of length cos(theta/2) for
+    // a rotation by theta; h' = h / |sbar| of the current estimate makes the
+    // converged step the spherical midpoint rule h omega(s_mid) x s_mid.
+    // The spin of an atom without a magnetic moment is a zero vector, which
+    // stays zero for any step: it keeps h, as normalize() leaves it alone.
+
     double local = 0.0;
     for (int i = 0; i < nlocal; i++) {
       if (!(mask[i] & groupbit)) continue;
+      const double *s0 = &sold[3 * i];
+      const double *s1 = &swork[3 * i];
+      const double sbar[3] = {0.5 * (s0[0] + s1[0]), 0.5 * (s0[1] + s1[1]),
+                              0.5 * (s0[2] + s1[2])};
+      const double sbar_len = sqrt(sbar[0] * sbar[0] + sbar[1] * sbar[1] + sbar[2] * sbar[2]);
+      const double hstep = (sbar_len > 1.0e-15) ? h / sbar_len : h;
       double omega[3], next[3];
       omega_of(i, sp[i], omega);
-      cayley(&sold[3 * i], omega, h, next);
+      cayley(s0, omega, hstep, next);
       normalize(next);
       for (int d = 0; d < 3; d++) {
         local = std::max(local, fabs(next[d] - swork[3 * i + d]));
@@ -437,8 +453,13 @@ void SpinIntegrator::cartesian_sib(int igroup, int groupbit, double h, const Vec
     double local = 0.0;
     for (int i = 0; i < n; i++) {
       if (!active[i]) continue;
+      const double *a = &s0[3 * i];
+      const double *b = &s1[3 * i];
+      const double amag = sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
+      const double bmag = sqrt(b[0] * b[0] + b[1] * b[1] + b[2] * b[2]);
+      const double smag = 0.5 * (amag + bmag);
       double k[3];
-      rate(i, &smid[3 * i], k);
+      rate(i, &smid[3 * i], smag, k);
       for (int d = 0; d < 3; d++) {
         const double next = s0[3 * i + d] + h * k[d] + zeta[3 * i + d];
         local = std::max(local, fabs(next - s1[3 * i + d]));
@@ -462,6 +483,7 @@ void SpinIntegrator::cartesian_sib(int igroup, int groupbit, double h, const Vec
 void SpinIntegrator::cartesian_pc(int igroup, int groupbit, double h, const VectorRate &rate,
                                   const Noise &noise, const Refresh &update)
 {
+  double **sp = atom->sp;
   start_cartesian(igroup, groupbit, noise);
   const int n = (int) active.size();
 
@@ -470,7 +492,7 @@ void SpinIntegrator::cartesian_pc(int igroup, int groupbit, double h, const Vect
   refresh(update);
   for (int i = 0; i < n; i++) {
     if (!active[i]) continue;
-    rate(i, &s0[3 * i], &kslope[3 * i]);
+    rate(i, &s0[3 * i], sp[i][3], &kslope[3 * i]);
     for (int d = 0; d < 3; d++)
       s1[3 * i + d] = s0[3 * i + d] + h * kslope[3 * i + d] + zeta[3 * i + d];
   }
@@ -482,7 +504,7 @@ void SpinIntegrator::cartesian_pc(int igroup, int groupbit, double h, const Vect
   for (int i = 0; i < n; i++) {
     if (!active[i]) continue;
     double k2[3];
-    rate(i, &s1[3 * i], k2);
+    rate(i, &s1[3 * i], sp[i][3], k2);
     for (int d = 0; d < 3; d++) smid[3 * i + d] = k2[d];
   }
   for (int i = 0; i < n; i++) {

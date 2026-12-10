@@ -5,7 +5,7 @@ These inputs integrate the spin and lattice dynamics of fcc cobalt with fix
 nve/spin/llg, which advances all spins together, every spin seeing the
 magnetic field of the same configuration:
 
-  in.spin.sib   integrator sib, the semi-implicit midpoint method, at
+  in.spin.sib   integrator sib, the spherical midpoint method, at
                 constant energy.
                 f_integ[4] reports the average number of magnetic field
                 evaluations per timestep.  etotal includes the Zeeman energy

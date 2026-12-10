@@ -1666,6 +1666,7 @@ Macia
 Mentink
 Meshfree
 mobilities
+Modin
 modmax
 modmin
 modsigma
@@ -4537,6 +4538,7 @@ vel
 Velázquez
 Ventura
 venv
+Verdier
 Verlag
 verlet
 Verlet

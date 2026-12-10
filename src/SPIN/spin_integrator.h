@@ -46,8 +46,11 @@ class SpinIntegrator : protected Pointers {
   using Omega = std::function<void(int, const double *, double *)>;
   // du/dt of local atom i, u = ln |S|, at the current configuration
   using ScalarRate = std::function<double(int)>;
-  // dS/dt of local atom i with spin vector S, at the current configuration
-  using VectorRate = std::function<void(int, const double *, double *)>;
+  // dS/dt of local atom i with spin vector S, at the current configuration,
+  // with the spin magnitude of the stage: that of the configuration in the
+  // stages of pc, the mean of the magnitudes at the two ends of the step,
+  // (|S(t)| + |S(t+h)|)/2 of the current estimate, in the iterations of sib
+  using VectorRate = std::function<void(int, const double *, double, double *)>;
   // one random number of the noise of a step, with its standard deviation
   using Noise = std::function<double()>;
 

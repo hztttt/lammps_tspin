@@ -207,11 +207,12 @@ void FixNVESpinGLSD::glsd_step(double h, int with_noise)
   const double sig = (with_noise && random && (kt > 0.0)) ? sqrt(2.0 * lambda * kt * h) : 0.0;
   SpinIntegrator::Noise noise_of;
   if (sig > 0.0) noise_of = [this, sig]() { return sig * random->gaussian(); };
-  auto rate = [this](int i, const double *s, double *k) {
+  auto rate = [this](int i, const double *s, double smag, double *k) {
     double fmi[3];
     spinforce->magnetic_force(i, fmi, SpinForce::FULL);
-    const double smag = atom->sp[i][3];    // > 0: atoms of zero magnitude are not moved
-    const double pref = hbar / smag;
+    // the magnitude of the configuration at which the field was evaluated,
+    // which is > 0: atoms of zero magnitude are not moved
+    const double pref = hbar / atom->sp[i][3];
     const double hvec[3] = {pref * fmi[0], pref * fmi[1], pref * fmi[2]};
     glsd_rate(s, smag, hvec, k);
   };
@@ -238,9 +239,13 @@ void FixNVESpinGLSD::glsd_noise(double h)
 
 /* ----------------------------------------------------------------------
    dS/dt = Gamma H x S + lambda H of a spin vector s in the field hvec.
-   With precession lammps, Gamma = |S|/hbar uses smag, the magnitude of the
-   configuration the field was evaluated at: |s| in the stages of pc, the
-   magnitude of the midpoint (S(t) + S(t+h))/2 in the iterations of sib.
+   With precession lammps, Gamma = |S|/hbar uses smag, the spin magnitude
+   of the stage: |s| in the stages of pc, the mean of the magnitudes at the
+   two ends of the step in the iterations of sib.  The magnitude of the
+   midpoint (S(t) + S(t+h))/2 would be shorter by cos(theta/2) for a
+   rotation by theta; with the mean, the converged sib step with
+   lambda = 0 moves the directions as the spherical midpoint rule of fix
+   nve/spin/llg.
 ------------------------------------------------------------------------- */
 
 void FixNVESpinGLSD::glsd_rate(const double *s, double smag, const double *hvec, double *rate)

@@ -119,7 +119,12 @@ step.  With *integrator sib* (the default), they use the implicit midpoint metho
 by repeated iteration until no component of a spin vector changes by
 more than *delta* or *N* field evaluations have been done; the implicit
 midpoint method keeps the spin magnitudes exactly for the precession
-alone.  When the atoms move, their positions are integrated with velocity
+alone.  With *precession lammps*, the spin magnitude in
+:math:`\Gamma_i` of an implicit step is the mean of the magnitudes at
+the beginning and the end of the step, so that for :math:`\lambda = 0`
+and an energy of the spin directions only, the spins move as with the
+spherical midpoint method of fix nve/spin/llg.  When the atoms move, their
+positions are integrated with velocity
 Verlet as in :doc:`fix nve/spin/llg <fix_nve_spin_llg>`.  The *field*
 keyword works as for fix nve/spin/llg.
 
