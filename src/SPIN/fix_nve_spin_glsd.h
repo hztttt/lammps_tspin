@@ -48,7 +48,7 @@ class FixNVESpinGLSD : public FixNVESpinBase {
   void init_bath() override;
   void advance_spins() override;
 
-  void glsd_step(double, int);
+  void glsd_step(double);
   void glsd_noise(double);
   void glsd_rate(const double *, double, const double *, double *);
 };

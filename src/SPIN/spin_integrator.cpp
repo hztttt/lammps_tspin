@@ -37,19 +37,21 @@
                  length exactly, and the first one is the predictor of the
                  semi-implicit scheme of Mentink et al., J. Phys.: Condens.
                  Matter 22, 176001 (2010)
-     magnitude:  u(t+h) = u(t) + h du/dt( exp[(u(t) + u(t+h))/2] ) + noise,
+     magnitude:  u(t+h) = u(t) + h du/dt( exp[(u(t) + u(t+h))/2] ),
                  u = ln |S|, with secant steps (see magnitude_sib())
-     cartesian:  S(t+h) = S(t) + h dS/dt( [S(t) + S(t+h)]/2 ) + noise
+     cartesian:  S(t+h) = S(t) + h dS/dt( [S(t) + S(t+h)]/2 )
 
    Scheme pc: the predictor-corrector (Heun) method, two field evaluations,
    every slope computed before any spin is moved:
-     k1 = dy/dt(y(t)),  y_p = y(t) + h k1 (+ noise),
-     k2 = dy/dt(y_p),   y(t+h) = y(t) + h (k1 + k2)/2 (+ noise),
+     k1 = dy/dt(y(t)),  y_p = y(t) + h k1,
+     k2 = dy/dt(y_p),   y(t+h) = y(t) + h (k1 + k2)/2,
    with the spin directions normalized after each stage.
 
-   The noise of a step enters the magnitude and cartesian steps additively,
-   the same random numbers in both stages of pc and in every iteration of
-   sib; the thermal field of the spherical steps is part of Omega.
+   These steps integrate the deterministic equation only.  The thermal
+   noise enters between two half steps: for the magnitudes and the spin
+   vectors as an additive noise integrated exactly (magnitude_noise(),
+   cartesian_noise()), for the directions as the random rotation of fix
+   nve/spin/llg.
 ------------------------------------------------------------------------- */
 
 #include "spin_integrator.h"
@@ -290,10 +292,10 @@ void SpinIntegrator::start_magnitude(int igroup, int groupbit, const Noise &nois
 ------------------------------------------------------------------------- */
 
 void SpinIntegrator::magnitude_sib(int igroup, int groupbit, double h, const ScalarRate &rate,
-                                   const Noise &noise, const Refresh &update)
+                                   const Refresh &update)
 {
   double **sp = atom->sp;
-  start_magnitude(igroup, groupbit, noise);
+  start_magnitude(igroup, groupbit, Noise());
   const int n = (int) active.size();
 
   uprev.assign(n, 0.0);
@@ -308,7 +310,7 @@ void SpinIntegrator::magnitude_sib(int igroup, int groupbit, double h, const Sca
     double local = 0.0;
     for (int i = 0; i < n; i++) {
       if (!active[i]) continue;
-      const double g = u0[i] + h * rate(i) + lnoise[i];
+      const double g = u0[i] + h * rate(i);
       double unew = g;
       if (iter > 0) {
         const double du = u1[i] - uprev[i];
@@ -339,10 +341,10 @@ void SpinIntegrator::magnitude_sib(int igroup, int groupbit, double h, const Sca
 ------------------------------------------------------------------------- */
 
 void SpinIntegrator::magnitude_pc(int igroup, int groupbit, double h, const ScalarRate &rate,
-                                  const Noise &noise, const Refresh &update)
+                                  const Refresh &update)
 {
   double **sp = atom->sp;
-  start_magnitude(igroup, groupbit, noise);
+  start_magnitude(igroup, groupbit, Noise());
   const int n = (int) active.size();
 
   // predictor, with every rate computed before any magnitude is changed
@@ -351,7 +353,7 @@ void SpinIntegrator::magnitude_pc(int igroup, int groupbit, double h, const Scal
   for (int i = 0; i < n; i++) {
     if (!active[i]) continue;
     k1[i] = rate(i);
-    u1[i] = u0[i] + h * k1[i] + lnoise[i];
+    u1[i] = u0[i] + h * k1[i];
   }
   for (int i = 0; i < n; i++)
     if (active[i]) sp[i][3] = exp(u1[i]);
@@ -360,7 +362,7 @@ void SpinIntegrator::magnitude_pc(int igroup, int groupbit, double h, const Scal
 
   refresh(update);
   for (int i = 0; i < n; i++)
-    if (active[i]) u1[i] = u0[i] + 0.5 * h * (k1[i] + rate(i)) + lnoise[i];
+    if (active[i]) u1[i] = u0[i] + 0.5 * h * (k1[i] + rate(i));
   for (int i = 0; i < n; i++)
     if (active[i]) sp[i][3] = exp(u1[i]);
   comm->forward_comm();
@@ -437,9 +439,9 @@ void SpinIntegrator::set_vectors(const std::vector<double> &s, int comm_flag)
 ------------------------------------------------------------------------- */
 
 void SpinIntegrator::cartesian_sib(int igroup, int groupbit, double h, const VectorRate &rate,
-                                   const Noise &noise, const Refresh &update)
+                                   const Refresh &update)
 {
-  start_cartesian(igroup, groupbit, noise);
+  start_cartesian(igroup, groupbit, Noise());
   const int n = (int) active.size();
 
   double residual = 0.0;
@@ -461,7 +463,7 @@ void SpinIntegrator::cartesian_sib(int igroup, int groupbit, double h, const Vec
       double k[3];
       rate(i, &smid[3 * i], smag, k);
       for (int d = 0; d < 3; d++) {
-        const double next = s0[3 * i + d] + h * k[d] + zeta[3 * i + d];
+        const double next = s0[3 * i + d] + h * k[d];
         local = std::max(local, fabs(next - s1[3 * i + d]));
         s1[3 * i + d] = next;
       }
@@ -481,10 +483,10 @@ void SpinIntegrator::cartesian_sib(int igroup, int groupbit, double h, const Vec
 ------------------------------------------------------------------------- */
 
 void SpinIntegrator::cartesian_pc(int igroup, int groupbit, double h, const VectorRate &rate,
-                                  const Noise &noise, const Refresh &update)
+                                  const Refresh &update)
 {
   double **sp = atom->sp;
-  start_cartesian(igroup, groupbit, noise);
+  start_cartesian(igroup, groupbit, Noise());
   const int n = (int) active.size();
 
   // predictor, with every slope computed before any spin is moved
@@ -494,7 +496,7 @@ void SpinIntegrator::cartesian_pc(int igroup, int groupbit, double h, const Vect
     if (!active[i]) continue;
     rate(i, &s0[3 * i], sp[i][3], &kslope[3 * i]);
     for (int d = 0; d < 3; d++)
-      s1[3 * i + d] = s0[3 * i + d] + h * kslope[3 * i + d] + zeta[3 * i + d];
+      s1[3 * i + d] = s0[3 * i + d] + h * kslope[3 * i + d];
   }
   set_vectors(s1, 0);
 
@@ -510,8 +512,7 @@ void SpinIntegrator::cartesian_pc(int igroup, int groupbit, double h, const Vect
   for (int i = 0; i < n; i++) {
     if (!active[i]) continue;
     for (int d = 0; d < 3; d++)
-      s1[3 * i + d] = s0[3 * i + d] + 0.5 * h * (kslope[3 * i + d] + smid[3 * i + d]) +
-          zeta[3 * i + d];
+      s1[3 * i + d] = s0[3 * i + d] + 0.5 * h * (kslope[3 * i + d] + smid[3 * i + d]);
   }
   set_vectors(s1, 1);
 }

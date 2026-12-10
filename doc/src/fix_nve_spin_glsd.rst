@@ -13,7 +13,7 @@ Syntax
 * ID, group-ID are documented in :doc:`fix <fix>` command
 * nve/spin/glsd = style name of this fix command
 * zero or more keyword/value pairs may be appended
-* keyword = *integrator* or *lattice* or *field* or *thermal* or *precession* or *g* or *pscale* or *lambda* or *maxiter* or *tol*
+* keyword = *integrator* or *lattice* or *field* or *precession* or *g* or *pscale* or *lambda* or *maxiter* or *tol*
 
   .. parsed-literal::
 
@@ -27,9 +27,6 @@ Syntax
          auto = same as perspin
          perspin = evaluate the magnetic field of each spin separately
          global = evaluate the magnetic field by re-running the pair style
-       *thermal* value = *split* or *field*
-         split = thermal noise of a full timestep between two half steps
-         field = thermal noise added within the step
        *precession* value = *larmor* or *lammps*
          larmor = precession rate g/hbar times the field, independent of the spin magnitude
          lammps = precession rate \|S\|/hbar times the field, as in fix nve/spin/llg
@@ -108,12 +105,10 @@ is a constant.  Both sample the same distribution; their dynamics differ
 for spins far from the magnitude at which the mobilities agree,
 :math:`\lambda = \alpha_\parallel R_0^2/\hbar`.
 
-Each timestep is split as in fix nve/spin/llb.  With thermal noise and
-*thermal split* (the default), it consists of half a step of the
-deterministic equation, the noise of a full timestep, which is additive
-and therefore exact, and another half step of the deterministic
-equation.  With *thermal field*, the noise of a full timestep is added
-within the step.  With *integrator pc*, the deterministic steps use the
+Each timestep is split as in fix nve/spin/llb.  With thermal noise, it
+consists of half a step of the deterministic equation, the noise of a
+full timestep, which is additive and therefore exact, and another half
+step of the deterministic equation.  With *integrator pc*, the deterministic steps use the
 predictor-corrector (Heun) method, with two field evaluations per half
 step.  With *integrator sib* (the default), they use the implicit midpoint method, solved
 by repeated iteration until no component of a spin vector changes by
@@ -188,7 +183,7 @@ Default
 """""""
 
 The keyword defaults are integrator = sib, lattice = moving, field =
-auto, thermal = split, precession = larmor, g = 2.0, pscale = 1.0, lambda = 0.0,
+auto, precession = larmor, g = 2.0, pscale = 1.0, lambda = 0.0,
 maxiter = 10, and tol = 1.0e-12.
 
 ----------

@@ -13,7 +13,7 @@ Syntax
 * ID, group-ID are documented in :doc:`fix <fix>` command
 * nve/spin/llg = style name of this fix command
 * zero or more keyword/value pairs may be appended
-* keyword = *integrator* or *lattice* or *field* or *thermal* or *maxiter* or *tol*
+* keyword = *integrator* or *lattice* or *field* or *maxiter* or *tol*
 
   .. parsed-literal::
 
@@ -27,9 +27,6 @@ Syntax
          auto = same as perspin
          perspin = evaluate the magnetic field of each spin separately
          global = evaluate the magnetic field by re-running the pair style
-       *thermal* value = *split* or *field*
-         split = random rotation of the spins between two half steps
-         field = thermal field held fixed within the timestep
        *maxiter* value = N
          N = largest number of field evaluations per implicit step (*integrator sib*)
        *tol* value = delta
@@ -128,37 +125,26 @@ langevin/spin, the spins precess without damping.
 The thermal field alone makes each spin direction diffuse on the unit
 sphere, independently of the other spins and of the energy, with the
 rotational diffusion constant
-:math:`D = \alpha k_B T/((1+\alpha^2)\hbar)`.  The *thermal* keyword
-selects how this is included in a timestep.  With *split* (the default),
-a timestep consists of half a timestep of the damped precession without
-thermal field, a random rotation of every spin of the bath, and another
-half timestep of the damped precession.  The random rotation turns the
-spin about an axis perpendicular to it by a Gaussian angle with a
-variance of :math:`2D\Delta t\,(1 - D\Delta t/3)` per direction, which
-reproduces rotational diffusion over the timestep to second order in
-:math:`D\Delta t`.  This needs two implicit steps of half a timestep
+:math:`D = \alpha k_B T/((1+\alpha^2)\hbar)`.  With a spin bath, a
+timestep therefore consists of half a timestep of the damped precession
+without thermal field, a random rotation of every spin of the bath, and
+another half timestep of the damped precession.  The random rotation
+turns the spin about an axis perpendicular to it by a Gaussian angle
+with a variance of :math:`2D\Delta t\,(1 - D\Delta t/3)` per direction,
+which reproduces rotational diffusion over the timestep to second order
+in :math:`D\Delta t`.  This needs two implicit steps of half a timestep
 with *integrator sib*, and four field evaluations per timestep with
-*integrator pc*.  With *field*, a random field with a variance of
-:math:`2\alpha k_B T/(\hbar\,\Delta t)` per component is added to the
-precession field, drawn once per timestep and kept fixed within it (the
-Stratonovich interpretation of the stochastic equation), with one
-implicit step or two field evaluations per timestep.  Both sample the
-canonical distribution of the spin directions as the timestep goes to
-zero, but with *field* the schemes reproduce the random rotations only
-approximately, and the sampled temperature is too low by a fraction of
-about :math:`c\,D\,\Delta t`, with :math:`c \approx 0.2` for
-*integrator sib* and :math:`c \approx 2.3` for *integrator pc*.  For
-example, for :math:`\alpha = 0.5` at 1000 K and a timestep of 0.2 fs,
-:math:`D\,\Delta t = 0.01`, and near the Curie temperature the shift of
-the temperature with *integrator pc* changes the magnetization by
-several percent.  With
-*split*, no such error was found: for a single spin in a field with
-uniaxial anisotropy, :math:`|c| < 0.1` up to :math:`D\,\Delta t = 0.02`
-with both integrators.
+*integrator pc*.  A thermal field held fixed within the timestep instead
+would be reproduced only approximately by the schemes and would lower
+the sampled temperature by an error of first order in the timestep; with
+the random rotation, no such error was found: for a single spin in a
+field with uniaxial anisotropy, the sampled temperature agreed with the
+bath to better than :math:`0.1\,D\,\Delta t` up to
+:math:`D\,\Delta t = 0.02` with both integrators.
 
 :doc:`Fix setforce/spin <fix_setforce>` sets components of the
-precession vector :math:`\vec{\omega}_i`, after the damping and the
-thermal field have been included, as with :doc:`fix nve/spin
+precession vector :math:`\vec{\omega}_i`, after the damping has been
+included, as with :doc:`fix nve/spin
 <fix_nve_spin>`.  Spins whose precession vector is set to zero therefore
 keep their directions also in contact with a spin bath.
 
@@ -171,7 +157,7 @@ that do not belong to the SPIN package and cannot compute the field of
 one spin alone, such as *pair_style deepspin* of DeePMD-kit.  In this
 case, the cost of a timestep is dominated by the field evaluations: two
 with *integrator pc*, and up to *maxiter* with *integrator sib*, twice as many
-with a spin bath and *thermal split*.
+with a spin bath.
 
 At the first timestep of each run, the magnetic field is rebuilt in the
 selected way and compared with the field of the force computation.  If
@@ -187,7 +173,7 @@ Restart, fix_modify, output, run start/stop, minimize info
 """"""""""""""""""""""""""""""""""""""""""""""""""""""""""
 
 This fix writes the state of the random number generators of the
-thermal field to :doc:`binary restart files <restart>`.  A restarted
+spin bath to :doc:`binary restart files <restart>`.  A restarted
 simulation with the same number of processors and the same random number
 seed continues with the same sequence of random numbers; see the
 Restrictions section for the other conditions of an exact restart.
@@ -245,7 +231,7 @@ Default
 """""""
 
 The keyword defaults are integrator = sib, lattice = moving, field =
-auto, thermal = split, maxiter = 10, and tol = 1.0e-12.
+auto, maxiter = 10, and tol = 1.0e-12.
 
 ----------
 

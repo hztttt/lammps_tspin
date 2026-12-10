@@ -54,7 +54,6 @@ class FixNVESpinBase : public Fix {
   int scheme;               // numerical scheme of the spin steps, SIB or PC
   int lattice_flag;         // 1 if atom positions are integrated
   int field_mode;           // choice of the field keyword
-  int noise_split;          // 1: noise between two half steps, 0: noise held within the step
   int check_parallel;       // 1 if the field check includes the components along the spins
                             // and the radial fields, for integrators of the spin magnitudes
   int field_checked;        // 1 once the field of the first step has been verified

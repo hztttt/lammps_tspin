@@ -37,18 +37,15 @@
    The thermal part of the equation alone is rotational diffusion of every
    spin direction, independent of the others and of the energy, with the
    diffusion constant D = alpha kB T / ((1 + alpha^2) hbar).  With a spin
-   bath, a timestep is therefore split (keyword thermal split, the default)
-   into half a timestep of the damped precession without thermal field, a
-   random rotation of each spin that reproduces rotational diffusion over a
-   full timestep, and another half timestep of the damped precession.  The
-   random rotation is a rotation about an axis perpendicular to the spin by
-   a Gaussian random angle, whose variance 2 D dt (1 - D dt / 3) per
-   direction matches rotational diffusion to second order in D dt.  This
-   removes the error of first order in the timestep of the sampled
-   temperature of the alternative (thermal field): a thermal field of
-   variance 2 alpha kB T / (hbar dt) per component added to the precession
-   field and held fixed within the timestep, the Stratonovich
-   discretization, whose implicit rotations under-rotate the random kicks.
+   bath, a timestep is therefore split into half a timestep of the damped
+   precession without thermal field, a random rotation of each spin that
+   reproduces rotational diffusion over a full timestep, and another half
+   timestep of the damped precession.  The random rotation is a rotation
+   about an axis perpendicular to the spin by a Gaussian random angle, whose
+   variance 2 D dt (1 - D dt / 3) per direction matches rotational diffusion
+   to second order in D dt.  A thermal field held fixed within an implicit
+   step instead would be under-rotated by the scheme, which lowers the
+   sampled temperature by an error of first order in the timestep.
 
    Fix nve/spin/llb derives from this class: its transverse channel is this
    equation with its own damping and an optional Larmor precession scale.
@@ -137,37 +134,32 @@ void FixNVESpinLLG::init_bath()
 }
 
 /* ----------------------------------------------------------------------
-   one timestep of the spin directions: with a thermal field and thermal
-   split, two half steps of the damped precession around a random rotation,
-   otherwise one step with the thermal field (if any) held fixed
+   one timestep of the spin directions: with a thermal field, two half
+   steps of the damped precession around a random rotation, otherwise one
+   step of the damped precession
 ------------------------------------------------------------------------- */
 
 void FixNVESpinLLG::advance_spins()
 {
-  if (noise_split && (sigma > 0.0)) {
-    transverse(0.5 * dtv, 0);
+  if (sigma > 0.0) {
+    transverse(0.5 * dtv);
     thermal_rotation(dtv);
-    transverse(0.5 * dtv, 0);
+    transverse(0.5 * dtv);
   } else {
-    transverse(dtv, 1);
+    transverse(dtv);
   }
 }
 
 /* ----------------------------------------------------------------------
-   spin directions over time h with the scheme of the fix; with with_noise,
-   the thermal field of a step h is added to the field and held fixed
+   damped precession of the spin directions over time h, without thermal
+   field, with the scheme of the fix
 ------------------------------------------------------------------------- */
 
-void FixNVESpinLLG::transverse(double h, int with_noise)
+void FixNVESpinLLG::transverse(double h)
 {
-  draw_noise(noise, 3, with_noise ? sigma * sqrt(dtv / h) : 0.0);
-
   auto omega = [this](int i, const double *s, double *w) {
     double fmi[3];
     spinforce->magnetic_force(i, fmi, SpinForce::RAW);
-    fmi[0] += noise[3 * i];
-    fmi[1] += noise[3 * i + 1];
-    fmi[2] += noise[3 * i + 2];
     transverse_omega(i, s, fmi, w);
   };
   auto refresh = [this]() { spinforce->refresh(SpinForce::RAW); };
@@ -282,8 +274,8 @@ void FixNVESpinLLG::llg_omega(const double *s, const double *h, double a, double
 /* ----------------------------------------------------------------------
    precession vector of local atom i with spin s in field h, including the
    damping of the bath; fix setforce/spin is applied to it last, after the
-   thermal field and the damping, as fix nve/spin does, so that a spin whose
-   precession vector is set to zero does not move at all.  The precession
+   damping, as fix nve/spin does, so that a spin whose precession vector is
+   set to zero does not move at all.  The precession
    term alone is scaled by precession_scale(i), 1 except for the Larmor
    precession of fix nve/spin/llb.
 ------------------------------------------------------------------------- */

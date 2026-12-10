@@ -44,13 +44,13 @@ class FixNVESpinLLG : public FixNVESpinBase {
   int bathbit;     // group bit of the bath, 0 if there is none
   double alpha;    // transverse (Gilbert) damping
   double temp;     // temperature of the bath
-  double sigma;    // standard deviation of the thermal field components
-  std::vector<double> noise;    // thermal field of the current step
+  double sigma;    // standard deviation of the thermal field components, timestep dtv
+  std::vector<double> noise;    // thermal field of the random rotation
 
   void init_bath() override;
   void advance_spins() override;
 
-  void transverse(double, int);
+  void transverse(double);
   void thermal_rotation(double);
   void draw_noise(std::vector<double> &, int, double);
   double damping(int) const;

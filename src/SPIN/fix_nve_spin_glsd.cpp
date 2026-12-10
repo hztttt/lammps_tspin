@@ -37,10 +37,9 @@
    evaluates as the full gradient: the contributions whose energy depends
    on the spin directions only have no component along the spin.
 
-   Each timestep is split as in fix nve/spin/llb: with thermal noise and
-   thermal split (the default), half a step of the deterministic equation,
-   the noise of a full step, which is exact since it is additive, and half
-   a deterministic step.  The deterministic steps are the cartesian steps
+   Each timestep is split as in fix nve/spin/llb: with thermal noise, half
+   a step of the deterministic equation, the noise of a full step, which is
+   exact since it is additive, and half a deterministic step.  The deterministic steps are the cartesian steps
    of SpinIntegrator: with integrator sib (the default) the implicit
    midpoint rule, solved by iteration, which keeps |S| exactly for the
    precession alone, with integrator pc the predictor-corrector (Heun)
@@ -180,12 +179,12 @@ void FixNVESpinGLSD::init_bath()
 
 void FixNVESpinGLSD::advance_spins()
 {
-  if (noise_split && (kt > 0.0)) {
-    glsd_step(0.5 * dtv, 0);
+  if (kt > 0.0) {
+    glsd_step(0.5 * dtv);
     glsd_noise(dtv);
-    glsd_step(0.5 * dtv, 0);
+    glsd_step(0.5 * dtv);
   } else {
-    glsd_step(dtv, 1);
+    glsd_step(dtv);
   }
 
   // smallest spin magnitude after a step on this processor, for the output;
@@ -198,15 +197,11 @@ void FixNVESpinGLSD::advance_spins()
 }
 
 /* ----------------------------------------------------------------------
-   spin vectors over time h with the scheme of the fix; with with_noise,
-   the noise of a step h, sqrt(2 lambda kT h) per component
+   spin vectors over time h without the noise, with the scheme of the fix
 ------------------------------------------------------------------------- */
 
-void FixNVESpinGLSD::glsd_step(double h, int with_noise)
+void FixNVESpinGLSD::glsd_step(double h)
 {
-  const double sig = (with_noise && random && (kt > 0.0)) ? sqrt(2.0 * lambda * kt * h) : 0.0;
-  SpinIntegrator::Noise noise_of;
-  if (sig > 0.0) noise_of = [this, sig]() { return sig * random->gaussian(); };
   auto rate = [this](int i, const double *s, double smag, double *k) {
     double fmi[3];
     spinforce->magnetic_force(i, fmi, SpinForce::FULL);
@@ -219,9 +214,9 @@ void FixNVESpinGLSD::glsd_step(double h, int with_noise)
   auto refresh = [this]() { spinforce->refresh(SpinForce::FULL); };
 
   if (scheme == SIB)
-    integrator->cartesian_sib(igroup, groupbit, h, rate, noise_of, refresh);
+    integrator->cartesian_sib(igroup, groupbit, h, rate, refresh);
   else
-    integrator->cartesian_pc(igroup, groupbit, h, rate, noise_of, refresh);
+    integrator->cartesian_pc(igroup, groupbit, h, rate, refresh);
 }
 
 /* ----------------------------------------------------------------------

@@ -67,12 +67,12 @@ class SpinIntegrator : protected Pointers {
   void spherical_sib(int, int, double, const Omega &, const Refresh &);
   void spherical_pc(int, int, double, const Omega &, const Refresh &);
 
-  void magnitude_sib(int, int, double, const ScalarRate &, const Noise &, const Refresh &);
-  void magnitude_pc(int, int, double, const ScalarRate &, const Noise &, const Refresh &);
+  void magnitude_sib(int, int, double, const ScalarRate &, const Refresh &);
+  void magnitude_pc(int, int, double, const ScalarRate &, const Refresh &);
   void magnitude_noise(int, int, const Noise &);
 
-  void cartesian_sib(int, int, double, const VectorRate &, const Noise &, const Refresh &);
-  void cartesian_pc(int, int, double, const VectorRate &, const Noise &, const Refresh &);
+  void cartesian_sib(int, int, double, const VectorRate &, const Refresh &);
+  void cartesian_pc(int, int, double, const VectorRate &, const Refresh &);
   void cartesian_noise(int, int, const Noise &);
 
   // atoms moved by the last magnitude or cartesian step

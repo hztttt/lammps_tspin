@@ -73,7 +73,7 @@ static constexpr int MAXSEED = 900000000;
 
 FixNVESpinBase::FixNVESpinBase(LAMMPS *lmp, int narg, char **arg) :
     Fix(lmp, narg, arg), scheme(SIB), lattice_flag(1), field_mode(SpinForce::FIELD_AUTO),
-    noise_split(1), check_parallel(0), field_checked(0), field_check{0.0, 0.0, 0.0}, dtv(0.0),
+    check_parallel(0), field_checked(0), field_check{0.0, 0.0, 0.0}, dtv(0.0),
     dtf(0.0), hbar(0.0), larmor(0), gfactor(2.0), seed_offset(0), random_seed(0),
     random(nullptr), nsteps(0), spinforce(nullptr), integrator(nullptr)
 {
@@ -136,17 +136,6 @@ void FixNVESpinBase::parse_args(int iarg, int narg, char **arg)
         field_mode = SpinForce::FIELD_GLOBAL;
       else
         error->all(FLERR, iarg + 1, "Unknown fix {} field option: {}", style, value);
-      iarg += 2;
-    } else if (strcmp(arg[iarg], "thermal") == 0) {
-      if (iarg + 2 > narg)
-        utils::missing_cmd_args(FLERR, std::string("fix ") + style + " thermal", error);
-      const std::string value = arg[iarg + 1];
-      if (value == "split")
-        noise_split = 1;
-      else if (value == "field")
-        noise_split = 0;
-      else
-        error->all(FLERR, iarg + 1, "Unknown fix {} thermal option: {}", style, value);
       iarg += 2;
     } else if (strcmp(arg[iarg], "maxiter") == 0) {
       if (iarg + 2 > narg)

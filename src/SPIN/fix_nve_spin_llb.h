@@ -48,7 +48,7 @@ class FixNVESpinLLB : public FixNVESpinLLG {
   double precession_scale(int) const override;
 
   double longitudinal_rate(int);
-  void longitudinal(double, int);
+  void longitudinal(double);
   void longitudinal_noise(double);
 };
 

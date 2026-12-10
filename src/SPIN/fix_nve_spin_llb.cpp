@@ -31,8 +31,7 @@
    Transverse channel: the Landau-Lifshitz-Gilbert equation of the spin
    direction on the sphere of the current radius, as integrated by fix
    nve/spin/llg (FixNVESpinLLG, from which this class derives), with
-   damping alpha_perp and thermal field variance
-   2 alpha_perp kT / (hbar dt).
+   damping alpha_perp and its random rotation of the directions.
 
    Longitudinal channel: Langevin dynamics of u = ln R,
 
@@ -47,18 +46,16 @@
    the noise and is omitted without it.  With alpha_par = 0 the magnitudes
    are fixed and the fix integrates the same equation as fix nve/spin/llg.
 
-   Each timestep is split symmetrically.  Without thermal noise, or with
-   keyword thermal field, it consists of half a longitudinal step, a full
-   transverse step, and half a longitudinal step, with the thermal noise of
-   each step held fixed within it.  With thermal noise and keyword thermal
-   split (the default), the deterministic parts and the noise are split:
-   half a longitudinal and half a transverse step without noise, the
-   random rotation of the directions (see fix_nve_spin_llg.cpp) and the
-   exact additive noise of u over a full timestep, then half a transverse
-   and half a longitudinal step without noise.  The noise of both channels
-   then enters exactly, without the reduction by the implicit steps, which
-   removes the errors of first order in the timestep of the sampled
-   distributions.  With integrator sib (the default) both channels use the
+   Each timestep is split symmetrically.  Without thermal noise it
+   consists of half a longitudinal step, a full transverse step, and half a
+   longitudinal step.  With thermal noise the deterministic parts and the
+   noise are split: half a longitudinal and half a transverse step without
+   noise, the random rotation of the directions (see fix_nve_spin_llg.cpp)
+   and the exact additive noise of u over a full timestep, then half a
+   transverse and half a longitudinal step without noise.  The noise of
+   both channels then enters exactly, without the reduction by the implicit
+   steps, which would give errors of first order in the timestep of the
+   sampled distributions.  With integrator sib (the default) both channels use the
    implicit midpoint rule, solved by iteration; with integrator pc both use
    the predictor-corrector (Heun) method (see spin_integrator.cpp).
 ------------------------------------------------------------------------- */
@@ -128,14 +125,6 @@ void FixNVESpinLLB::init()
 
   if (spinforce->setforce_fix)
     error->all(FLERR, Error::NOLASTLINE, "Fix {} cannot be used with fix setforce/spin", style);
-
-  // the Larmor precession scales the precession by the field alone; a thermal
-  // field held within the step would be scaled with it and change the
-  // sampled temperature
-
-  if (larmor && !noise_split && (sigma > 0.0))
-    error->all(FLERR, Error::NOLASTLINE,
-               "Fix {} precession larmor requires thermal split with thermal noise", style);
 
   // moving spin magnitudes need an energy that depends on them
 
@@ -209,8 +198,9 @@ void FixNVESpinLLB::init_bath()
 }
 
 /* ----------------------------------------------------------------------
-   one timestep of the spins: half a longitudinal step, a full transverse
-   step, half a longitudinal step
+   one timestep of the spins: with noise, the deterministic half steps of
+   both channels around the exact noise of both, otherwise half a
+   longitudinal step, a full transverse step, half a longitudinal step
 ------------------------------------------------------------------------- */
 
 void FixNVESpinLLB::advance_spins()
@@ -218,17 +208,17 @@ void FixNVESpinLLB::advance_spins()
   const int tnoise = (sigma > 0.0) ? 1 : 0;
   const int lnoise_on = ((kt_long > 0.0) && (alpha_par > 0.0)) ? 1 : 0;
 
-  if (noise_split && (tnoise || lnoise_on)) {
-    longitudinal(0.5 * dtv, 0);
-    transverse(0.5 * dtv, 0);
+  if (tnoise || lnoise_on) {
+    longitudinal(0.5 * dtv);
+    transverse(0.5 * dtv);
     if (tnoise) thermal_rotation(dtv);
     if (lnoise_on) longitudinal_noise(dtv);
-    transverse(0.5 * dtv, 0);
-    longitudinal(0.5 * dtv, 0);
+    transverse(0.5 * dtv);
+    longitudinal(0.5 * dtv);
   } else {
-    longitudinal(0.5 * dtv, 1);
-    transverse(dtv, 1);
-    longitudinal(0.5 * dtv, 1);
+    longitudinal(0.5 * dtv);
+    transverse(dtv);
+    longitudinal(0.5 * dtv);
   }
 }
 
@@ -246,25 +236,20 @@ double FixNVESpinLLB::longitudinal_rate(int i)
 }
 
 /* ----------------------------------------------------------------------
-   u = ln |S| over time h with the scheme of the fix; with with_noise, the
-   noise of a step h, sqrt(2 alpha_par kT h / hbar) per spin
+   u = ln |S| over time h without the noise, with the scheme of the fix
 ------------------------------------------------------------------------- */
 
-void FixNVESpinLLB::longitudinal(double h, int with_noise)
+void FixNVESpinLLB::longitudinal(double h)
 {
   if (alpha_par <= 0.0) return;
 
-  const double sigma_long = sqrt(2.0 * alpha_par * kt_long * h / hbar);
-  SpinIntegrator::Noise noise_of;
-  if (with_noise && random && (sigma_long > 0.0))
-    noise_of = [this, sigma_long]() { return sigma_long * random->gaussian(); };
   auto rate = [this](int i) { return longitudinal_rate(i); };
   auto refresh = [this]() { spinforce->refresh(SpinForce::LONGITUDINAL); };
 
   if (scheme == SIB)
-    integrator->magnitude_sib(igroup, groupbit, h, rate, noise_of, refresh);
+    integrator->magnitude_sib(igroup, groupbit, h, rate, refresh);
   else
-    integrator->magnitude_pc(igroup, groupbit, h, rate, noise_of, refresh);
+    integrator->magnitude_pc(igroup, groupbit, h, rate, refresh);
 }
 
 /* ----------------------------------------------------------------------
