@@ -88,8 +88,14 @@ moved by a rotation, which keeps the spin magnitude exactly, and the new
 directions are found by repeated iteration, starting from the predictor
 of the semi-implicit method of :ref:`(Mentink) <Mentink2010>`.  The
 iteration stops when no component of any spin direction changes by more
-than *delta* (keyword *tol*), or after *N* field evaluations (keyword
-*maxiter*).  The converged step is symmetric in time and, for an
+than *delta* (keyword *tol*), when the changes have stopped decreasing
+for two iterations in a row, or after *N* field evaluations (keyword
+*maxiter*).  The changes stop decreasing at the rounding level of the
+field, which for a model evaluated in single precision, as some
+machine-learning potentials are on a GPU, can lie far above the default
+*delta*; such steps count as not converged in the output, and the
+largest final change shows the level reached.  A step that produces a
+spin that is not a finite number stops the run.  The converged step is symmetric in time and, for an
 undamped system with fixed atoms, symplectic: the energy shows no
 long-time drift.  A small value of *maxiter*, such as 2 or 3, reduces
 the cost for expensive potentials at the price of a less accurate step,

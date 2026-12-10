@@ -43,13 +43,9 @@ class SpinIntegrator : protected Pointers {
   // precession vector of local atom i with spin direction s, from the field
   // of the current configuration:  ds/dt = omega x s
   using Omega = std::function<void(int, const double *, double *)>;
-  // dS/dt of local atom i with spin vector S, at the current configuration,
-  // with the spin magnitude of the stage: that of the configuration in the
-  // stages of pc, the mean of the magnitudes at the two ends of the step,
-  // (|S(t)| + |S(t+h)|)/2 of the current estimate, in the iterations of sib
-  using VectorRate = std::function<void(int, const double *, double, double *)>;
-  // one random number of the noise of a step, with its standard deviation
-  using Noise = std::function<double()>;
+  // right-hand side dS/dt = omega x S + drift of local atom i at the
+  // current configuration, given as the precession vector omega and the drift
+  using VectorRate = std::function<void(int, double *, double *)>;
 
   SpinIntegrator(class LAMMPS *);
 
@@ -66,7 +62,6 @@ class SpinIntegrator : protected Pointers {
 
   void cartesian_sib(int, int, double, const VectorRate &, const Refresh &);
   void cartesian_pc(int, int, double, const VectorRate &, const Refresh &);
-  void cartesian_noise(int, int, const Noise &);
 
   // atoms moved by the last cartesian step
   const std::vector<int> &active_atoms() const { return active; }
@@ -77,12 +72,14 @@ class SpinIntegrator : protected Pointers {
  private:
   std::vector<double> sold, swork, snew;    // spherical: directions
   std::vector<int> active;                  // cartesian: atoms moved
-  std::vector<double> s0, s1, smid, kslope, zeta;          // cartesian: S = |S| s
+  std::vector<double> s0, s1, smid, kslope;          // cartesian: S = |S| s
 
   int nlocal_group(int) const;
   void refresh(const Refresh &);
   void record_solve(double);
-  void start_cartesian(int, int, const Noise &);
+  void check_finite(int);
+  bool stalled(double, double &, int &) const;
+  void start_cartesian(int, int);
   void set_vectors(const std::vector<double> &, int);
 };
 

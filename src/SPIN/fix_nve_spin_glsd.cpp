@@ -25,12 +25,11 @@
 
    a precession at the rate Gamma, a dissipation with the mobility lambda,
    the same along and across the spin, and an additive noise.  The spins
-   sample exp(-E/kT) d^3S for any Gamma.  With precession larmor (the
-   default), Gamma = g/hbar, the precession of a moment of g Bohr magnetons
-   per hbar of angular momentum, independent of |S|; with precession lammps,
-   Gamma = |S|/hbar, the precession of the fixed-length integrators of the
-   SPIN package, whose precession rate of the direction is the field
-   fm = |S|/hbar (-dE/dS) itself.  Keyword pscale multiplies Gamma.
+   sample exp(-E/kT) d^3S for any Gamma.  Gamma = g/hbar, the Larmor
+   precession of a moment of g Bohr magnetons per hbar of angular momentum,
+   independent of |S|, as in the GLSD integrator of GPUMD.  The mobility lambda, the temperature, and the noise
+   are those of fix langevin/spin/glsd, as fix langevin/spin/llg supplies
+   the damping of fix nve/spin/llg; without it, lambda = 0.
 
    H = hbar fm / |S| is recovered from the magnetic force
    fm = |S|/hbar (-dE/dS), the convention of fix nve/tspin, which SpinForce
@@ -50,6 +49,7 @@
 
 #include "fix_nve_spin_glsd.h"
 
+
 #include "atom.h"
 #include "error.h"
 #include "fix_langevin_spin_glsd.h"
@@ -58,6 +58,7 @@
 #include "spin_integrator.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 
 using namespace LAMMPS_NS;
@@ -67,10 +68,9 @@ static constexpr double BIG = 1.0e300;
 /* ---------------------------------------------------------------------- */
 
 FixNVESpinGLSD::FixNVESpinGLSD(LAMMPS *lmp, int narg, char **arg) :
-    FixNVESpinBase(lmp, narg, arg), scale(1.0), lambda(0.0), glsd_bath(nullptr), lambda_user(0.0),
-    user_lambda(0), rmin_run(0.0)
+    FixNVESpinBase(lmp, narg, arg), gfactor(2.0), lambda(0.0), glsd_bath(nullptr),
+    rmin_run(0.0)
 {
-  larmor = 1;
   check_parallel = 1;
   size_vector = 7;
 
@@ -81,19 +81,10 @@ FixNVESpinGLSD::FixNVESpinGLSD(LAMMPS *lmp, int narg, char **arg) :
 
 int FixNVESpinGLSD::parse_extra(int iarg, int narg, char **arg)
 {
-  const int nused = parse_precession(iarg, narg, arg);
-  if (nused > 0) return nused;
-
-  if (strcmp(arg[iarg], "pscale") == 0) {
-    if (iarg + 2 > narg) utils::missing_cmd_args(FLERR, "fix nve/spin/glsd pscale", error);
-    scale = utils::numeric(FLERR, arg[iarg + 1], false, lmp);
-    if (scale < 0.0) error->all(FLERR, iarg + 1, "Fix nve/spin/glsd pscale must be >= 0");
-    return 2;
-  } else if (strcmp(arg[iarg], "lambda") == 0) {
-    if (iarg + 2 > narg) utils::missing_cmd_args(FLERR, "fix nve/spin/glsd lambda", error);
-    lambda_user = utils::numeric(FLERR, arg[iarg + 1], false, lmp);
-    if (lambda_user < 0.0) error->all(FLERR, iarg + 1, "Fix nve/spin/glsd lambda must be >= 0");
-    user_lambda = 1;
+  if (strcmp(arg[iarg], "g") == 0) {
+    if (iarg + 2 > narg) utils::missing_cmd_args(FLERR, "fix nve/spin/glsd g", error);
+    gfactor = utils::numeric(FLERR, arg[iarg + 1], false, lmp);
+    if (gfactor <= 0.0) error->all(FLERR, iarg + 1, "Fix nve/spin/glsd g must be > 0");
     return 2;
   }
   return 0;
@@ -132,8 +123,8 @@ void FixNVESpinGLSD::check_magnitude_energy()
 }
 
 /* ----------------------------------------------------------------------
-   temperature, mobility, and random numbers of fix langevin/spin/glsd, or
-   the mobility given on this fix for dynamics without a bath
+   temperature, mobility, and random numbers of fix langevin/spin/glsd;
+   without it, precession alone (lambda = 0)
 ------------------------------------------------------------------------- */
 
 void FixNVESpinGLSD::init_bath()
@@ -153,15 +144,11 @@ void FixNVESpinGLSD::init_bath()
                "Fix nve/spin/glsd supports only one fix langevin/spin/glsd");
 
   if (baths.empty()) {
-    lambda = lambda_user;
     bind_bath(nullptr, false);
     return;
   }
 
   Fix *bath = baths.front();
-  if (user_lambda)
-    error->all(FLERR, Error::NOLASTLINE,
-               "Fix nve/spin/glsd takes lambda from fix {} when it is defined", bath->style);
   if (bath->igroup != igroup)
     error->all(FLERR, Error::NOLASTLINE,
                "Fix nve/spin/glsd and fix langevin/spin/glsd must use the same group");
@@ -202,13 +189,13 @@ void FixNVESpinGLSD::advance_spins()
 
 void FixNVESpinGLSD::advance_cartesian(double dt)
 {
-  auto rate_of = [this](int i, const double *moment, double smag, double *rate) {
+  auto rate_of = [this](int i, double *omega, double *drift) {
     double fm[3];
     spinforce->magnetic_force(i, fm, SpinForce::FULL);
     // recover the field from fm using the nonzero magnitude at the field evaluation
     const double pref = hbar / atom->sp[i][3];
     const double field[3] = {pref * fm[0], pref * fm[1], pref * fm[2]};
-    glsd_rate(moment, smag, field, rate);
+    glsd_terms(field, omega, drift);
   };
   auto refresh = [this]() { spinforce->refresh(); };
 
@@ -219,32 +206,53 @@ void FixNVESpinGLSD::advance_cartesian(double dt)
 }
 
 /* ----------------------------------------------------------------------
-   Stochastic contribution of the Langevin spin bath over time dt.
-   The additive noise in S is integrated exactly: S += sqrt(2 lambda kT dt) xi
+   Stochastic contribution of the Langevin spin bath over time dt.  The
+   noise is additive, so its step is exact: S += sqrt(2 lambda kT dt) xi,
+   with the increments drawn by fix langevin/spin/glsd.  The new vector is
+   stored as direction and magnitude, as the SPIN package keeps spins.
+   Atoms without a spin (|S| = 0) receive no noise and stay as they are.
 ------------------------------------------------------------------------- */
 
 void FixNVESpinGLSD::langevin_cartesian(double dt)
 {
-  integrator->cartesian_noise(igroup, groupbit, glsd_bath->cartesian_noise(dt));
+  double **sp = atom->sp;
+  int *mask = atom->mask;
+  int nlocal = atom->nlocal;
+  if (igroup == atom->firstgroup) nlocal = atom->nfirst;
+
+  glsd_bath->cartesian_noise(groupbit, dt, noise_inc);
+
+  for (int i = 0; i < nlocal; i++) {
+    if (!(mask[i] & groupbit) || (sp[i][3] <= 0.0)) continue;
+    const double *inc = &noise_inc[3 * static_cast<size_t>(i)];
+    double s[3];
+    for (int d = 0; d < 3; d++) {
+      const double s0 = sp[i][d] * sp[i][3];    // separate statement: no fused multiply-add
+      s[d] = s0 + inc[d];
+    }
+    const double smag = sqrt(s[0] * s[0] + s[1] * s[1] + s[2] * s[2]);
+    sp[i][3] = smag;
+    if (smag > 0.0) {
+      sp[i][0] = s[0] / smag;
+      sp[i][1] = s[1] / smag;
+      sp[i][2] = s[2] / smag;
+    }
+  }
 }
 
 /* ----------------------------------------------------------------------
-   dS/dt = Gamma H x S + lambda H, with moment S and field H = -dE/dS.
-   With precession lammps, Gamma = |S|/hbar uses smag, the spin magnitude
-   of the stage: |S| in the stages of pc, the mean of the magnitudes at the
-   two ends of the step in the iterations of sib.  The magnitude of the
-   midpoint (S(t) + S(t+dt))/2 would be shorter by cos(theta/2) for a
-   rotation by theta; with the mean, the converged sib step with
-   lambda = 0 moves the directions as the spherical midpoint rule of fix
-   nve/spin/llg.
+   dS/dt = omega x S + drift = Gamma H x S + lambda H, with the field
+   H = -dE/dS: the precession vector omega = Gamma H, Gamma = g/hbar,
+   and the drift lambda H.
 ------------------------------------------------------------------------- */
 
-void FixNVESpinGLSD::glsd_rate(const double *moment, double smag, const double *field, double *rate)
+void FixNVESpinGLSD::glsd_terms(const double *field, double *omega, double *drift) const
 {
-  const double gamma = scale * (larmor ? gfactor : smag) / hbar;
-  rate[0] = gamma * (field[1] * moment[2] - field[2] * moment[1]) + lambda * field[0];
-  rate[1] = gamma * (field[2] * moment[0] - field[0] * moment[2]) + lambda * field[1];
-  rate[2] = gamma * (field[0] * moment[1] - field[1] * moment[0]) + lambda * field[2];
+  const double gamma = gfactor / hbar;
+  for (int d = 0; d < 3; d++) {
+    omega[d] = gamma * field[d];
+    drift[d] = lambda * field[d];
+  }
 }
 
 /* ----------------------------------------------------------------------

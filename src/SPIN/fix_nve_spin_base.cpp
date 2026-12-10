@@ -70,7 +70,7 @@ using MathConst::MY_2PI;
 FixNVESpinBase::FixNVESpinBase(LAMMPS *lmp, int narg, char **arg) :
     Fix(lmp, narg, arg), scheme(SIB), lattice_flag(1),
     check_parallel(0), field_checked(0), field_check{0.0, 0.0, 0.0}, dtv(0.0),
-    dtf(0.0), hbar(0.0), larmor(0), gfactor(2.0), nsteps(0),
+    dtf(0.0), hbar(0.0), nsteps(0),
     spinforce(nullptr), integrator(nullptr)
 {
   if (!atom->sp_flag) error->all(FLERR, "Fix {} requires atom style spin", style);
@@ -151,32 +151,6 @@ int FixNVESpinBase::parse_scheme(const char *value, int iarg)
   if (strcmp(value, "pc") == 0) return PC;
   error->all(FLERR, iarg, "Unknown fix {} integrator: {}", style, value);
   return SIB;
-}
-
-/* ----------------------------------------------------------------------
-   keywords precession and g of the integrators of the spin magnitudes;
-   returns the number of arguments used, 0 for another keyword
-------------------------------------------------------------------------- */
-
-int FixNVESpinBase::parse_precession(int iarg, int narg, char **arg)
-{
-  if (strcmp(arg[iarg], "precession") == 0) {
-    if (iarg + 2 > narg)
-      utils::missing_cmd_args(FLERR, std::string("fix ") + style + " precession", error);
-    if (strcmp(arg[iarg + 1], "larmor") == 0)
-      larmor = 1;
-    else if (strcmp(arg[iarg + 1], "lammps") == 0)
-      larmor = 0;
-    else
-      error->all(FLERR, iarg + 1, "Unknown fix {} precession option: {}", style, arg[iarg + 1]);
-    return 2;
-  } else if (strcmp(arg[iarg], "g") == 0) {
-    if (iarg + 2 > narg) utils::missing_cmd_args(FLERR, std::string("fix ") + style + " g", error);
-    gfactor = utils::numeric(FLERR, arg[iarg + 1], false, lmp);
-    if (gfactor <= 0.0) error->all(FLERR, iarg + 1, "Fix {} g must be > 0", style);
-    return 2;
-  }
-  return 0;
 }
 
 /* ---------------------------------------------------------------------- */

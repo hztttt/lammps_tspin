@@ -27,6 +27,8 @@ FixStyle(nve/spin/glsd,FixNVESpinGLSD);
 
 #include "fix_nve_spin_base.h"
 
+#include <vector>
+
 namespace LAMMPS_NS {
 
 class FixNVESpinGLSD : public FixNVESpinBase {
@@ -37,12 +39,11 @@ class FixNVESpinGLSD : public FixNVESpinBase {
   double compute_vector(int) override;
 
  protected:
-  double scale;          // factor of the precession term
-  double lambda;         // mobility of the spin vectors, muB^2/(energy*time)
+  double gfactor;        // g of the Larmor precession, Gamma = g/hbar
+  double lambda;         // mobility from fix langevin/spin/glsd, muB^2/(energy*time); 0 without
   class FixLangevinSpinGLSD *glsd_bath;
-  double lambda_user;    // mobility given on this fix, for dynamics without a bath
-  int user_lambda;       // 1 if lambda was given on this fix
   double rmin_run;       // smallest spin magnitude after a step in this run, this processor
+  std::vector<double> noise_inc;    // random increments of the spin vectors for a step
 
   int parse_extra(int, int, char **) override;
   void init_bath() override;
@@ -51,7 +52,7 @@ class FixNVESpinGLSD : public FixNVESpinBase {
 
   void advance_cartesian(double dt);
   void langevin_cartesian(double dt);
-  void glsd_rate(const double *moment, double smag, const double *field, double *rate);
+  void glsd_terms(const double *field, double *omega, double *drift) const;
 };
 
 }    // namespace LAMMPS_NS

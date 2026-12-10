@@ -13,7 +13,7 @@ Syntax
 * ID, group-ID are documented in :doc:`fix <fix>` command
 * nve/spin/glsd = style name of this fix command
 * zero or more keyword/value pairs may be appended
-* keyword = *integrator* or *lattice* or *precession* or *g* or *pscale* or *lambda* or *maxiter* or *tol*
+* keyword = *integrator* or *lattice* or *g* or *maxiter* or *tol*
 
   .. parsed-literal::
 
@@ -23,13 +23,7 @@ Syntax
        *lattice* value = *moving* or *frozen*
          moving = integrate the spins and the atomic positions
          frozen = integrate the spins only
-       *precession* value = *larmor* or *lammps*
-         larmor = precession rate g/hbar times the field, independent of the spin magnitude
-         lammps = precession rate \|S\|/hbar times the field, as in fix nve/spin/llg
        *g* value = g factor of the Larmor precession (default 2)
-       *pscale* value = factor multiplying the precession rate (default 1)
-       *lambda* value = mobility of the spin vectors (Bohr magneton^2/(energy*time)),
-                        only without fix langevin/spin/glsd
        *maxiter* value = N
          N = largest number of field evaluations of one implicit step (*integrator sib*)
        *tol* value = delta
@@ -44,7 +38,8 @@ Examples
    fix bath all langevin/spin/glsd temp 300.0 lambda 728.0 seed 48279
    fix move all nve/spin/glsd lattice frozen integrator pc
 
-   fix move all nve/spin/glsd precession lammps tol 1.0e-6
+   fix bath all langevin/spin/glsd temp 0.0 lambda 728.0
+   fix move all nve/spin/glsd tol 1.0e-6
 
 Description
 """""""""""
@@ -70,16 +65,10 @@ and a thermal noise with three independent Wiener processes
 :math:`\exp(-E/k_B T)\,d^3\vec{S}_1 \cdots d^3\vec{S}_N`, for any
 precession rate.
 
-With *precession larmor* (the default), :math:`\Gamma_i = g/\hbar`, the
+The precession rate is the Larmor rate :math:`\Gamma_i = g/\hbar`, the
 precession of a magnetic moment with *g* Bohr magnetons per
-:math:`\hbar` of angular momentum, independent of the spin magnitude.
-With *precession lammps*, :math:`\Gamma_i = |\vec{S}_i|/\hbar`: the
-precession of the fixed-length integrator :doc:`fix nve/spin/llg
-<fix_nve_spin_llg>`, in which the precession rate of the spin direction
-is the magnetic force *fm* of the SPIN package itself.  The keyword
-*pscale* multiplies :math:`\Gamma_i`, for example by
-:math:`1/(1+\alpha^2)` to reproduce the precession of the Gilbert form
-of fix nve/spin/llg with the damping :math:`\alpha`.
+:math:`\hbar` of angular momentum, independent of the spin magnitude, as
+in Ma and Dudarev and in the GLSD integrator of GPUMD.
 
 The field is obtained from the magnetic force in the convention of
 :doc:`fix nve/tspin <fix_nve_tspin>`,
@@ -120,13 +109,12 @@ step of the deterministic equation.  With *integrator pc*, the deterministic ste
 predictor-corrector (Heun) method, with two field evaluations per half
 step.  With *integrator sib* (the default), they use the implicit midpoint method, solved
 by repeated iteration until no component of a spin vector changes by
-more than *delta* or *N* field evaluations have been done; the implicit
-midpoint method keeps the spin magnitudes exactly for the precession
-alone.  With *precession lammps*, the spin magnitude in
-:math:`\Gamma_i` of an implicit step is the mean of the magnitudes at
-the beginning and the end of the step, so that for :math:`\lambda = 0`
-and an energy of the spin directions only, the spins move as with the
-spherical midpoint method of fix nve/spin/llg.  When the atoms move, their
+more than *delta*, the changes stop decreasing (as for a model whose
+field is reproduced only to single precision), or *N* field evaluations
+have been done.  Each iteration solves the part of the step that is
+linear in the new spin vector exactly (a Cayley transform of the
+precession), so the implicit midpoint method keeps the spin magnitudes
+exactly for the precession alone, also before it has converged.  When the atoms move, their
 positions are integrated with velocity
 Verlet as in :doc:`fix nve/spin/llg <fix_nve_spin_llg>`.  The magnetic
 field is evaluated as for fix nve/spin/llg.
@@ -137,9 +125,10 @@ magnitude.
 
 The mobility and the temperature are taken from :doc:`fix
 langevin/spin/glsd <fix_langevin_spin_glsd>`, which must use the same
-group as this fix.  Without it, the mobility can be given with the
-*lambda* keyword for damped dynamics without thermal noise; it defaults
-to zero.
+group as this fix, as :doc:`fix langevin/spin/llg <fix_langevin_spin_llg>`
+supplies the damping of fix nve/spin/llg.  For damped dynamics without
+thermal noise, give it a temperature of zero.  Without it, the spins
+precess without dissipation (:math:`\lambda = 0`).
 
 At the first timestep of each run, the magnetic field is rebuilt and
 compared with the field of the force computation, as for fix
@@ -205,8 +194,7 @@ Default
 """""""
 
 The keyword defaults are integrator = sib, lattice = moving,
-precession = larmor, g = 2.0, pscale = 1.0, lambda = 0.0,
-maxiter = 10, and tol = 1.0e-12.
+g = 2.0, maxiter = 10, and tol = 1.0e-12.
 
 ----------
 

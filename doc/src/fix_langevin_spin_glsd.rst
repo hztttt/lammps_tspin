@@ -42,7 +42,8 @@ random numbers. This fix generates the increments
 :math:`\sqrt{2\lambda k_B T\,dt}\,\vec{\xi}_i`, with three independent
 Gaussian random numbers per spin. The integrator advances the
 dissipation :math:`\lambda \vec{H}_i\,dt` and applies the increments in
-a separate stochastic substep.
+a separate stochastic substep.  The mobility is defined only here; fix
+nve/spin/glsd takes it from this fix.
 
 .. versionchanged:: TBD
 
@@ -54,10 +55,11 @@ Remove *noise yes* to use thermal noise at positive *temp* and *lambda*.
 The mobility is a parameter of the atomistic model.  For a spin of
 magnitude :math:`R_0`, the transverse relaxation of fix nve/spin/glsd
 matches that of :doc:`fix nve/spin/llg <fix_nve_spin_llg>` with a small
-Gilbert damping :math:`\alpha` at :math:`\lambda = \alpha R_0^2/\hbar`
-(with *precession lammps*); for example, :math:`\alpha = 0.1` and
-:math:`R_0 = 2.2` Bohr magnetons give :math:`\lambda \approx 735` in
-metal units.
+Gilbert damping :math:`\alpha` at :math:`\lambda = \alpha R_0^2/\hbar`;
+for example, :math:`\alpha = 0.1` and :math:`R_0 = 2.2` Bohr magnetons
+give :math:`\lambda \approx 735` in metal units.  The dimensionless
+damping :math:`\eta` of the GLSD integrator of GPUMD corresponds to
+:math:`\lambda = g^2\eta/\hbar`.
 
 ----------
 

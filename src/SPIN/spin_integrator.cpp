@@ -28,7 +28,8 @@
    Scheme sib: the implicit midpoint rule, the field taken at the midpoint
    of the step and the implicit equation solved by fixed-point iteration,
    one field evaluation per iteration, until the largest change of a spin
-   falls below the tolerance or after maxiter iterations.
+   falls below the tolerance, stops decreasing (the rounding level of the
+   field), or after maxiter iterations.
      spherical:  s(t+h) - s(t) = h omega(s_mid) x s_mid,
                  s_mid = (s(t) + s(t+h)) / |s(t) + s(t+h)|,
                  the spherical midpoint rule of McLachlan et al., Phys.
@@ -37,7 +38,10 @@
                  length exactly, and the first one is the predictor of the
                  semi-implicit scheme of Mentink et al., J. Phys.: Condens.
                  Matter 22, 176001 (2010)
-     cartesian:  S(t+h) = S(t) + h dS/dt( [S(t) + S(t+h)]/2 )
+     cartesian:  S(t+h) = S(t) + h dS/dt( [S(t) + S(t+h)]/2 ),
+                 dS/dt = omega x S + drift; each iteration solves the part
+                 linear in S(t+h) exactly (a Cayley transform of the
+                 precession), as in the GLSD integrator of GPUMD
 
    Scheme pc: the predictor-corrector (Heun) method, two field evaluations,
    every slope computed before any spin is moved:
@@ -45,19 +49,23 @@
      k2 = dy/dt(y_p),   y(t+h) = y(t) + h (k1 + k2)/2,
    with the spin directions normalized after each stage.
 
+   A spin that is not a finite number stops the run.
+
    These steps integrate the deterministic equation only.  The thermal
-   noise enters between two half steps: for the spin vectors as an
-   additive noise integrated exactly (cartesian_noise()), for the
-   directions as the random rotation of fix nve/spin/llg.
+   noise enters between two half steps: as the random rotation of the
+   directions in fix nve/spin/llg, and as the exact additive increments of
+   the spin vectors in fix nve/spin/glsd.
 ------------------------------------------------------------------------- */
 
 #include "spin_integrator.h"
 
 #include "atom.h"
 #include "comm.h"
+#include "error.h"
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 using namespace LAMMPS_NS;
 
@@ -106,6 +114,39 @@ void SpinIntegrator::record_solve(double residual)
 }
 
 /* ----------------------------------------------------------------------
+   stop the run if a step produced a spin that is not a finite number;
+   bad is nonzero on the processors that found one
+------------------------------------------------------------------------- */
+
+void SpinIntegrator::check_finite(int bad)
+{
+  int any = 0;
+  MPI_Allreduce(&bad, &any, 1, MPI_INT, MPI_MAX, world);
+  if (any)
+    error->all(FLERR, Error::NOLASTLINE,
+               "Spin integration produced a spin that is not a finite number; reduce the "
+               "timestep or check the magnetic interactions");
+}
+
+/* ----------------------------------------------------------------------
+   true when the change of an iteration of sib has not fallen below the
+   smallest change so far for two iterations in a row.  The changes of a
+   converging iteration shrink until they reach the rounding level of the
+   field, which for a model evaluated in single precision lies far above
+   the default tolerance; further iterations cannot go below it.
+------------------------------------------------------------------------- */
+
+bool SpinIntegrator::stalled(double residual, double &best, int &nstall) const
+{
+  if (residual < best) {
+    best = residual;
+    nstall = 0;
+    return false;
+  }
+  return ++nstall >= 2;
+}
+
+/* ----------------------------------------------------------------------
    spin directions of the group over time h with scheme sib
 ------------------------------------------------------------------------- */
 
@@ -123,6 +164,8 @@ void SpinIntegrator::spherical_sib(int igroup, int groupbit, double h, const Ome
     for (int d = 0; d < 3; d++) sold[3 * i + d] = swork[3 * i + d] = sp[i][d];
 
   double residual = 0.0;
+  double best = std::numeric_limits<double>::max();
+  int nstall = 0;
   for (int iter = 0; iter < maxiter; iter++) {
 
     // all spins of the group move to the current midpoint estimate before
@@ -146,7 +189,7 @@ void SpinIntegrator::spherical_sib(int igroup, int groupbit, double h, const Ome
     // The spin of an atom without a magnetic moment is a zero vector, which
     // stays zero for any step: it keeps h, as normalize() leaves it alone.
 
-    double local = 0.0;
+    double local[2] = {0.0, 0.0};
     for (int i = 0; i < nlocal; i++) {
       if (!(mask[i] & groupbit)) continue;
       const double *s0 = &sold[3 * i];
@@ -160,13 +203,17 @@ void SpinIntegrator::spherical_sib(int igroup, int groupbit, double h, const Ome
       cayley(s0, omega, hstep, next);
       normalize(next);
       for (int d = 0; d < 3; d++) {
-        local = std::max(local, fabs(next[d] - swork[3 * i + d]));
+        if (!std::isfinite(next[d])) local[1] = 1.0;
+        local[0] = std::max(local[0], fabs(next[d] - swork[3 * i + d]));
         swork[3 * i + d] = next[d];
       }
     }
 
-    MPI_Allreduce(&local, &residual, 1, MPI_DOUBLE, MPI_MAX, world);
-    if (residual <= tolerance) break;
+    double all[2];
+    MPI_Allreduce(local, all, 2, MPI_DOUBLE, MPI_MAX, world);
+    check_finite(all[1] > 0.0 ? 1 : 0);
+    residual = all[0];
+    if ((residual <= tolerance) || stalled(residual, best, nstall)) break;
   }
 
   for (int i = 0; i < nlocal; i++) {
@@ -237,22 +284,25 @@ void SpinIntegrator::spherical_pc(int igroup, int groupbit, double h, const Omeg
     normalize(&swork[3 * i]);
   }
 
+  int bad = 0;
   for (int i = 0; i < nlocal; i++) {
     if (!(mask[i] & groupbit)) continue;
     sp[i][0] = swork[3 * i];
     sp[i][1] = swork[3 * i + 1];
     sp[i][2] = swork[3 * i + 2];
+    for (int d = 0; d < 3; d++)
+      if (!std::isfinite(swork[3 * i + d])) bad = 1;
   }
+  check_finite(bad);
   comm->forward_comm();
 }
 
 /* ----------------------------------------------------------------------
    start a cartesian step: the active spins (in the group, with a finite
-   magnitude), their spin vectors, and with noise, three random numbers of
-   the noise of the step for each of them
+   magnitude) and their spin vectors
 ------------------------------------------------------------------------- */
 
-void SpinIntegrator::start_cartesian(int igroup, int groupbit, const Noise &noise)
+void SpinIntegrator::start_cartesian(int igroup, int groupbit)
 {
   double **sp = atom->sp;
   int *mask = atom->mask;
@@ -264,14 +314,11 @@ void SpinIntegrator::start_cartesian(int igroup, int groupbit, const Noise &nois
   s1.assign(n3, 0.0);
   smid.assign(n3, 0.0);
   kslope.assign(n3, 0.0);
-  zeta.assign(n3, 0.0);
 
   for (int i = 0; i < nlocal; i++) {
     if (!(mask[i] & groupbit) || (sp[i][3] <= 0.0)) continue;
     active[i] = 1;
     for (int d = 0; d < 3; d++) s0[3 * i + d] = s1[3 * i + d] = sp[i][d] * sp[i][3];
-    if (noise)
-      for (int d = 0; d < 3; d++) zeta[3 * i + d] = noise();
   }
 }
 
@@ -299,16 +346,32 @@ void SpinIntegrator::set_vectors(const std::vector<double> &s, int comm_flag)
 }
 
 /* ----------------------------------------------------------------------
-   spin vectors of the group over time h with scheme sib
+   spin vectors of the group over time h with scheme sib: the implicit
+   midpoint rule S(t+h) = S(t) + h [omega x Sbar + drift], with omega and
+   drift evaluated at the midpoint Sbar = (S(t) + S(t+h))/2.  With omega and
+   drift frozen at the current estimate, the equation is linear in S(t+h)
+   and is solved exactly: with a = h omega / 2,
+     (1 - A) S(t+h) = b,   A v = a x v,   b = S(t) + a x S(t) + h drift,
+     S(t+h) = [b + a x b + (a.b) a] / (1 + a^2),
+   the Cayley transform of the precession, so the iteration only has to
+   follow the change of omega and drift with the spins.  Without drift,
+   every iteration keeps |S| exactly.  The component of omega along
+   the current midpoint is removed first: at convergence it adds nothing,
+   since omega x Sbar is all that enters, but a large one, such as that of
+   a field along the spins from an energy of the spin magnitudes, would
+   slow the iteration down, since the field of the estimate is frozen
+   while the spin is not.
 ------------------------------------------------------------------------- */
 
 void SpinIntegrator::cartesian_sib(int igroup, int groupbit, double h, const VectorRate &rate,
                                    const Refresh &update)
 {
-  start_cartesian(igroup, groupbit, Noise());
+  start_cartesian(igroup, groupbit);
   const int n = (int) active.size();
 
   double residual = 0.0;
+  double best = std::numeric_limits<double>::max();
+  int nstall = 0;
   for (int iter = 0; iter < maxiter; iter++) {
     for (int i = 0; i < n; i++)
       if (active[i])
@@ -316,25 +379,41 @@ void SpinIntegrator::cartesian_sib(int igroup, int groupbit, double h, const Vec
     set_vectors(smid, 0);
     refresh(update);
 
-    double local = 0.0;
+    double local[2] = {0.0, 0.0};
     for (int i = 0; i < n; i++) {
       if (!active[i]) continue;
-      const double *a = &s0[3 * i];
-      const double *b = &s1[3 * i];
-      const double amag = sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
-      const double bmag = sqrt(b[0] * b[0] + b[1] * b[1] + b[2] * b[2]);
-      const double smag = 0.5 * (amag + bmag);
-      double k[3];
-      rate(i, &smid[3 * i], smag, k);
+      const double *x0 = &s0[3 * i];
+      double omega[3], drift[3];
+      rate(i, omega, drift);
+      const double *m = &smid[3 * i];
+      const double m2 = m[0] * m[0] + m[1] * m[1] + m[2] * m[2];
+      if (m2 > 0.0) {
+        const double om = (omega[0] * m[0] + omega[1] * m[1] + omega[2] * m[2]) / m2;
+        for (int d = 0; d < 3; d++) omega[d] -= om * m[d];
+      }
+
+      const double a[3] = {0.5 * h * omega[0], 0.5 * h * omega[1], 0.5 * h * omega[2]};
+      const double b[3] = {x0[0] + (a[1] * x0[2] - a[2] * x0[1]) + h * drift[0],
+                           x0[1] + (a[2] * x0[0] - a[0] * x0[2]) + h * drift[1],
+                           x0[2] + (a[0] * x0[1] - a[1] * x0[0]) + h * drift[2]};
+      const double a2 = a[0] * a[0] + a[1] * a[1] + a[2] * a[2];
+      const double ab = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+      const double axb[3] = {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2],
+                             a[0] * b[1] - a[1] * b[0]};
+      const double inv = 1.0 / (1.0 + a2);
       for (int d = 0; d < 3; d++) {
-        const double next = s0[3 * i + d] + h * k[d];
-        local = std::max(local, fabs(next - s1[3 * i + d]));
+        const double next = (b[d] + axb[d] + ab * a[d]) * inv;
+        if (!std::isfinite(next)) local[1] = 1.0;
+        local[0] = std::max(local[0], fabs(next - s1[3 * i + d]));
         s1[3 * i + d] = next;
       }
     }
 
-    MPI_Allreduce(&local, &residual, 1, MPI_DOUBLE, MPI_MAX, world);
-    if (residual <= tolerance) break;
+    double all[2];
+    MPI_Allreduce(local, all, 2, MPI_DOUBLE, MPI_MAX, world);
+    check_finite(all[1] > 0.0 ? 1 : 0);
+    residual = all[0];
+    if ((residual <= tolerance) || stalled(residual, best, nstall)) break;
   }
 
   set_vectors(s1, 1);
@@ -349,16 +428,23 @@ void SpinIntegrator::cartesian_sib(int igroup, int groupbit, double h, const Vec
 void SpinIntegrator::cartesian_pc(int igroup, int groupbit, double h, const VectorRate &rate,
                                   const Refresh &update)
 {
-  double **sp = atom->sp;
-  start_cartesian(igroup, groupbit, Noise());
+  start_cartesian(igroup, groupbit);
   const int n = (int) active.size();
+
+  auto slope = [&rate](int i, const double *x, double *k) {
+    double omega[3], drift[3];
+    rate(i, omega, drift);
+    k[0] = omega[1] * x[2] - omega[2] * x[1] + drift[0];
+    k[1] = omega[2] * x[0] - omega[0] * x[2] + drift[1];
+    k[2] = omega[0] * x[1] - omega[1] * x[0] + drift[2];
+  };
 
   // predictor, with every slope computed before any spin is moved
 
   refresh(update);
   for (int i = 0; i < n; i++) {
     if (!active[i]) continue;
-    rate(i, &s0[3 * i], sp[i][3], &kslope[3 * i]);
+    slope(i, &s0[3 * i], &kslope[3 * i]);
     for (int d = 0; d < 3; d++)
       s1[3 * i + d] = s0[3 * i + d] + h * kslope[3 * i + d];
   }
@@ -369,31 +455,18 @@ void SpinIntegrator::cartesian_pc(int igroup, int groupbit, double h, const Vect
   refresh(update);
   for (int i = 0; i < n; i++) {
     if (!active[i]) continue;
-    double k2[3];
-    rate(i, &s1[3 * i], sp[i][3], k2);
-    for (int d = 0; d < 3; d++) smid[3 * i + d] = k2[d];
+    slope(i, &s1[3 * i], &smid[3 * i]);
   }
+  int bad = 0;
   for (int i = 0; i < n; i++) {
     if (!active[i]) continue;
-    for (int d = 0; d < 3; d++)
+    for (int d = 0; d < 3; d++) {
       s1[3 * i + d] = s0[3 * i + d] + 0.5 * h * (kslope[3 * i + d] + smid[3 * i + d]);
+      if (!std::isfinite(s1[3 * i + d])) bad = 1;
+    }
   }
+  check_finite(bad);
   set_vectors(s1, 1);
-}
-
-/* ----------------------------------------------------------------------
-   additive noise of the spin vectors alone, which is integrated exactly:
-   S += three random numbers of noise per spin
-------------------------------------------------------------------------- */
-
-void SpinIntegrator::cartesian_noise(int igroup, int groupbit, const Noise &noise)
-{
-  start_cartesian(igroup, groupbit, noise);
-  const int n = (int) active.size();
-  for (int i = 0; i < n; i++)
-    if (active[i])
-      for (int d = 0; d < 3; d++) s1[3 * i + d] = s0[3 * i + d] + zeta[3 * i + d];
-  set_vectors(s1, 0);
 }
 
 /* ----------------------------------------------------------------------

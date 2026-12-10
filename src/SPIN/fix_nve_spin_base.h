@@ -63,11 +63,6 @@ class FixNVESpinBase : public Fix {
   double dtv, dtf;          // timesteps for positions and velocities
   double hbar;              // reduced Planck constant (energy*time/rad)
 
-  // precession convention of the integrators of the spin magnitudes
-
-  int larmor;          // 1: precession at g/hbar times the field, independent of |S|
-  double gfactor;      // g of the Larmor precession
-
   bigint nsteps;    // timesteps in this run
 
   class SpinForce *spinforce;           // magnetic force at the configurations of a step
@@ -76,7 +71,6 @@ class FixNVESpinBase : public Fix {
   void parse_args(int, int, char **);
   virtual int parse_extra(int, int, char **) { return 0; }
   int parse_scheme(const char *, int);
-  int parse_precession(int, int, char **);
   virtual void init_bath() = 0;
   // checks that need the final evaluation of the pair field, at the first step of a run
   virtual void check_magnitude_energy() {}

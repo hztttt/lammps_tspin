@@ -9,6 +9,7 @@ prerequisites: |
   atom spin
   pair spin/exchange
   fix nve/spin/glsd
+  fix langevin/spin/glsd
   fix landau/spin
   fix precession/spin
 pre_commands: |
@@ -16,7 +17,8 @@ pre_commands: |
 post_commands: |
   fix test all precession/spin zeeman 10.0 0.0 0.0 1.0 anisotropy 0.001 0.0 1.0 0.0
   fix well all landau/spin -0.44 0.05
-  fix move all nve/spin/glsd lattice moving lambda 50.0 integrator pc
+  fix bath all langevin/spin/glsd temp 0.0 lambda 50.0
+  fix move all nve/spin/glsd lattice moving integrator pc
 input_file: in.spin
 input_coeffs: coeffs.spin
 natoms: 54

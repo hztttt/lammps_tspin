@@ -28,6 +28,7 @@
 
 #include "fix_langevin_spin_glsd.h"
 
+#include "atom.h"
 #include "error.h"
 #include "modify.h"
 
@@ -95,10 +96,26 @@ bool FixLangevinSpinGLSD::has_noise() const
   return (thermal_energy() > 0.0) && (lambda > 0.0);
 }
 
-std::function<double()> FixLangevinSpinGLSD::cartesian_noise(double dt)
+/* ----------------------------------------------------------------------
+   random increments of the spin vectors over time dt, three for each atom
+   in both groups that carries a spin (|S| > 0), in the order of the atoms:
+   Gaussian numbers of standard deviation sqrt(2 lambda kT dt), zero for the
+   other atoms.  Returns the standard deviation.
+------------------------------------------------------------------------- */
+
+double FixLangevinSpinGLSD::cartesian_noise(int integration_groupbit, double dt,
+                                            std::vector<double> &increments)
 {
-  if (!has_noise()) return {};
-  const double sig = sqrt(2.0 * lambda * thermal_energy() * dt);
-  if (sig <= 0.0) return {};
-  return [this, sig]() { return sig * gaussian(); };
+  const int nlocal = atom->nlocal;
+  const int *mask = atom->mask;
+  double **sp = atom->sp;
+  increments.assign(3 * static_cast<size_t>(nlocal), 0.0);
+  const double sigma = has_noise() ? sqrt(2.0 * lambda * thermal_energy() * dt) : 0.0;
+  if (sigma <= 0.0) return sigma;
+
+  for (int i = 0; i < nlocal; i++) {
+    if (!(mask[i] & integration_groupbit) || !(mask[i] & groupbit) || (sp[i][3] <= 0.0)) continue;
+    for (int d = 0; d < 3; d++) increments[3 * static_cast<size_t>(i) + d] = sigma * gaussian();
+  }
+  return sigma;
 }

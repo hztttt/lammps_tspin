@@ -27,7 +27,7 @@ FixStyle(langevin/spin/glsd,FixLangevinSpinGLSD);
 
 #include "fix_langevin_spin_base.h"
 
-#include <functional>
+#include <vector>
 
 namespace LAMMPS_NS {
 
@@ -40,7 +40,7 @@ class FixLangevinSpinGLSD : public FixLangevinSpinBase {
 
   double mobility() const { return lambda; }
   bool has_noise() const;
-  std::function<double()> cartesian_noise(double dt);
+  double cartesian_noise(int integration_groupbit, double dt, std::vector<double> &increments);
 
  protected:
   double lambda;    // mobility of the spin vectors, muB^2/(energy*time)
