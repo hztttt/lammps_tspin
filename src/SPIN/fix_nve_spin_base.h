@@ -90,8 +90,10 @@ class FixNVESpinBase : public Fix {
 
   virtual void advance_spins() = 0;
 
-  void kick();
-  void drift(double);
+  // half a timestep of the velocities and of the positions of the atoms
+
+  void nve_v();
+  void nve_x();
 };
 
 }    // namespace LAMMPS_NS

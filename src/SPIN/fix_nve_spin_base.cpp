@@ -306,28 +306,29 @@ void FixNVESpinBase::initial_integrate(int /*vflag*/)
   // position update: a splitting that is symmetric in time
 
   if (lattice_flag) {
-    kick();
-    drift(0.5 * dtv);
+    nve_v();
+    nve_x();
   }
 
   advance_spins();
   nsteps++;
 
-  if (lattice_flag) drift(0.5 * dtv);
+  if (lattice_flag) nve_x();
 }
 
 /* ---------------------------------------------------------------------- */
 
 void FixNVESpinBase::final_integrate()
 {
-  if (lattice_flag) kick();
+  if (lattice_flag) nve_v();
 }
 
 /* ----------------------------------------------------------------------
-   half a timestep of the velocities of the atoms of the group
+   half a timestep of the velocities of the atoms of the group, with the
+   current forces
 ------------------------------------------------------------------------- */
 
-void FixNVESpinBase::kick()
+void FixNVESpinBase::nve_v()
 {
   double **v = atom->v;
   double **f = atom->f;
@@ -348,12 +349,12 @@ void FixNVESpinBase::kick()
 }
 
 /* ----------------------------------------------------------------------
-   move the atoms of the group with their velocities over time h; the spin
-   steps communicate the new positions to the ghost atoms together with the
-   spins
+   half a timestep of the positions of the atoms of the group, with the
+   current velocities; the spin steps communicate the new positions to the
+   ghost atoms together with the spins
 ------------------------------------------------------------------------- */
 
-void FixNVESpinBase::drift(double h)
+void FixNVESpinBase::nve_x()
 {
   double **x = atom->x;
   double **v = atom->v;
@@ -361,11 +362,12 @@ void FixNVESpinBase::drift(double h)
   int nlocal = atom->nlocal;
   if (igroup == atom->firstgroup) nlocal = atom->nfirst;
 
+  const double dth = 0.5 * dtv;
   for (int i = 0; i < nlocal; i++)
     if (mask[i] & groupbit) {
-      x[i][0] += h * v[i][0];
-      x[i][1] += h * v[i][1];
-      x[i][2] += h * v[i][2];
+      x[i][0] += dth * v[i][0];
+      x[i][1] += dth * v[i][1];
+      x[i][2] += dth * v[i][2];
     }
 }
 
