@@ -28,7 +28,6 @@
    The derived classes define the equation of motion of the spins, its bath,
    and the splitting of a spin step (advance_spins()):
      fix nve/spin/llg   Landau-Lifshitz-Gilbert (FixNVESpinLLG)
-     fix nve/spin/llb   Landau-Lifshitz-Bloch (FixNVESpinLLB)
      fix nve/spin/glsd  generalized Langevin spin dynamics (FixNVESpinGLSD)
    Keyword integrator selects the numerical scheme of the spin steps, sib
    (the default) or pc, both provided by SpinIntegrator; SpinForce

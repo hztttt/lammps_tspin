@@ -28,13 +28,13 @@ namespace LAMMPS_NS {
 /* ----------------------------------------------------------------------
    magnetic force fm = |S|/hbar (-dE/dS) on the spins at the configuration
    stored in the atom arrays, for the synchronous spin integrators (fix
-   nve/spin/llg, nve/spin/llb, nve/spin/glsd), which need it at the
-   intermediate configurations of a timestep
+   nve/spin/llg, nve/spin/glsd), which need it at the intermediate
+   configurations of a timestep
 ------------------------------------------------------------------------- */
 
 class SpinForce : protected Pointers {
  public:
-  enum { RAW, FULL, LONGITUDINAL };    // the parts of the force returned by magnetic_force()
+  enum { RAW, FULL };    // the parts of the force returned by magnetic_force()
 
   SpinForce(class LAMMPS *, class Fix *);
 
@@ -43,7 +43,7 @@ class SpinForce : protected Pointers {
   void classify();
   int magnitude_energy() const;
 
-  void refresh(int);
+  void refresh();
   void magnetic_force(int, double *, int);
   void check(int, int, double *);
 

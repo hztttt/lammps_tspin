@@ -292,7 +292,6 @@ accelerated styles exist.
 * :doc:`langevin/eff <fix_langevin_eff>` - Langevin temperature control for the electron force field model
 * :doc:`langevin/spin <fix_langevin_spin>` - Langevin temperature control for a spin or spin-lattice system
 * :doc:`langevin/spin/glsd <fix_langevin_spin_glsd>` - spin bath for generalized Langevin spin dynamics
-* :doc:`langevin/spin/llb <fix_langevin_spin_llb>` - spin bath for Landau-Lifshitz-Bloch dynamics
 * :doc:`langevin/spin/llg <fix_langevin_spin_llg>` - spin bath for Landau-Lifshitz-Gilbert dynamics
 * :doc:`langevin/tspin <fix_langevin_tspin>` - Langevin temperature control for inertial spin dynamics
 * :doc:`lb/fluid <fix_lb_fluid>` - lattice-Boltzmann fluid on a uniform mesh
@@ -347,7 +346,6 @@ accelerated styles exist.
 * :doc:`nve/bpm/sphere <fix_nve_bpm_sphere>` - NVE for spherical particles used in the BPM package
 * :doc:`nve/spin <fix_nve_spin>` - NVE for a spin or spin-lattice system
 * :doc:`nve/spin/glsd <fix_nve_spin_glsd>` - generalized Langevin dynamics of spin vectors with variable magnitude
-* :doc:`nve/spin/llb <fix_nve_spin_llb>` - Landau-Lifshitz-Bloch dynamics of spins with variable magnitude
 * :doc:`nve/spin/llg <fix_nve_spin_llg>` - Landau-Lifshitz-Gilbert dynamics of a spin or spin-lattice system, all spins advanced together
 * :doc:`nve/tspin <fix_nve_tspin>` - NVE for inertial spin dynamics with a dynamical spin modulus
 * :doc:`nph/tspin <fix_nvt_tspin>` - NPH for inertial spin dynamics

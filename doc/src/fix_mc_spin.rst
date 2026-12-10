@@ -174,7 +174,7 @@ Related commands
 """"""""""""""""
 
 :doc:`fix landau/spin <fix_landau_spin>`,
-:doc:`fix nve/spin/llb <fix_nve_spin_llb>`,
+:doc:`fix nve/spin/glsd <fix_nve_spin_glsd>`,
 :doc:`fix nve/spin <fix_nve_spin>`
 
 Default

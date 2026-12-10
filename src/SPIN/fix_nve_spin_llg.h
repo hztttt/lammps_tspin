@@ -37,8 +37,6 @@ class FixNVESpinLLG : public FixNVESpinBase {
   void reset_dt() override;
 
  protected:
-  FixNVESpinLLG(class LAMMPS *, int, char **, int);
-
   // spin bath: transverse damping and thermal field
 
   int bathbit;     // group bit of the bath, 0 if there is none
@@ -52,11 +50,9 @@ class FixNVESpinLLG : public FixNVESpinBase {
   void advance_transverse(double dt);
   void langevin_transverse(double dt);
   double damping(int) const;
-  virtual double precession_scale(int) const { return 1.0; }
   void transverse_omega(int i, const double *sp, const double *fm, double *omega);
 
-  static void llg_omega(const double *sp, const double *fm, double alpha, double scale,
-                        double *omega);
+  static void llg_omega(const double *sp, const double *fm, double alpha, double *omega);
 };
 
 }    // namespace LAMMPS_NS

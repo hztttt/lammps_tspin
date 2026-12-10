@@ -1,11 +1,12 @@
-# fcc cobalt: Landau-Lifshitz-Bloch spin-lattice dynamics with fix nve/spin/llb
+# fcc cobalt: generalized Langevin spin-lattice dynamics with fix nve/spin/glsd
 #
-# The spin magnitudes are dynamical: fix landau/spin gives them the energy
+# The spin vectors move as a whole, direction and magnitude: fix landau/spin
+# gives the magnitudes the energy
 #   E = A |S|^2 + B |S|^4,   minimum at sqrt(-A/(2B)) = 1.73 muB,
-# and fix langevin/spin/llb thermostats the spin directions (alpha_perp) and
-# magnitudes (alpha_par) at 300 K.  The coefficients are illustrative.
-# c_savg is the average spin magnitude.  The lattice is not thermostatted,
-# so its temperature follows the spins.
+# and fix langevin/spin/glsd thermostats the spins at 300 K with the mobility
+# lambda, the same along and across the spin.  The coefficients are
+# illustrative.  c_savg is the average spin magnitude.  The lattice is not
+# thermostatted, so its temperature follows the spins.
 
 units           metal
 atom_style      spin
@@ -30,8 +31,8 @@ neigh_modify    every 10 check yes delay 20
 
 fix             landau all landau/spin -0.3 0.05
 fix_modify      landau energy yes
-fix             bath all langevin/spin/llb temp 300.0 alpha_perp 0.1 alpha_par 0.1 seed 48279
-fix             integ all nve/spin/llb lattice moving integrator pc
+fix             bath all langevin/spin/glsd temp 300.0 lambda 455.0 seed 48279
+fix             integ all nve/spin/glsd lattice moving integrator pc
 
 timestep        0.0001
 

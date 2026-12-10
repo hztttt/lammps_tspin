@@ -51,12 +51,13 @@ For deterministic relaxation, set *temp* to zero with positive *lambda*.
 In an existing input, remove *noise no* and set *temp* to zero.
 Remove *noise yes* to use thermal noise at positive *temp* and *lambda*.
 
-The mobility is a parameter of the atomistic model.  The mobility at
-which fix nve/spin/llb with the longitudinal damping
-:math:`\alpha_\parallel` has the same longitudinal response at the spin
-magnitude :math:`R_0` is :math:`\lambda = \alpha_\parallel R_0^2/\hbar`;
-for example, :math:`\alpha_\parallel = 0.1` and :math:`R_0 = 2.2` Bohr
-magnetons give :math:`\lambda \approx 735` in metal units.
+The mobility is a parameter of the atomistic model.  For a spin of
+magnitude :math:`R_0`, the transverse relaxation of fix nve/spin/glsd
+matches that of :doc:`fix nve/spin/llg <fix_nve_spin_llg>` with a small
+Gilbert damping :math:`\alpha` at :math:`\lambda = \alpha R_0^2/\hbar`
+(with *precession lammps*); for example, :math:`\alpha = 0.1` and
+:math:`R_0 = 2.2` Bohr magnetons give :math:`\lambda \approx 735` in
+metal units.
 
 ----------
 
@@ -84,4 +85,4 @@ Related commands
 """"""""""""""""
 
 :doc:`fix nve/spin/glsd <fix_nve_spin_glsd>`,
-:doc:`fix langevin/spin/llb <fix_langevin_spin_llb>`
+:doc:`fix landau/spin <fix_landau_spin>`

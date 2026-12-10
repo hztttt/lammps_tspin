@@ -23,8 +23,9 @@ This directory contains examples and applications of the SPIN package
   energy of the spin modulus, fix landau/spin, combined with inertial
   spin dynamics.
 
-- the llb directory provides an example of Landau-Lifshitz-Bloch dynamics,
-  in which the spin magnitudes relax and fluctuate, with fix nve/spin/llb.
+- the glsd directory provides an example of generalized Langevin spin
+  dynamics, in which the spin magnitudes relax and fluctuate, with fix
+  nve/spin/glsd.
 
 - the mc directory provides examples of Metropolis Monte Carlo sampling
   of the spins with fix mc/spin, on a frozen lattice and combined with

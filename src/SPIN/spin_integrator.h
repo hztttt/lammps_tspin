@@ -30,9 +30,8 @@ namespace LAMMPS_NS {
    the numerical schemes of the synchronous spin integrators: one step of
    the deterministic equation of motion with scheme sib (implicit midpoint
    rule, solved by iteration) or pc (predictor-corrector), for the spin
-   directions (spherical), the logarithm of the spin magnitudes
-   (magnitude), or the spin vectors (cartesian), and the exact steps of an
-   additive noise.  The equation of motion is passed in by the fix that
+   directions (spherical) or the spin vectors (cartesian), and the exact
+   steps of an additive noise.  The equation of motion is passed in by the fix that
    calls them.
 ------------------------------------------------------------------------- */
 
@@ -44,8 +43,6 @@ class SpinIntegrator : protected Pointers {
   // precession vector of local atom i with spin direction s, from the field
   // of the current configuration:  ds/dt = omega x s
   using Omega = std::function<void(int, const double *, double *)>;
-  // du/dt of local atom i, u = ln |S|, at the current configuration
-  using ScalarRate = std::function<double(int)>;
   // dS/dt of local atom i with spin vector S, at the current configuration,
   // with the spin magnitude of the stage: that of the configuration in the
   // stages of pc, the mean of the magnitudes at the two ends of the step,
@@ -67,15 +64,11 @@ class SpinIntegrator : protected Pointers {
   void spherical_sib(int, int, double, const Omega &, const Refresh &);
   void spherical_pc(int, int, double, const Omega &, const Refresh &);
 
-  void magnitude_sib(int, int, double, const ScalarRate &, const Refresh &);
-  void magnitude_pc(int, int, double, const ScalarRate &, const Refresh &);
-  void magnitude_noise(int, int, const Noise &);
-
   void cartesian_sib(int, int, double, const VectorRate &, const Refresh &);
   void cartesian_pc(int, int, double, const VectorRate &, const Refresh &);
   void cartesian_noise(int, int, const Noise &);
 
-  // atoms moved by the last magnitude or cartesian step
+  // atoms moved by the last cartesian step
   const std::vector<int> &active_atoms() const { return active; }
 
   static void cayley(const double *, const double *, double, double *);
@@ -83,14 +76,12 @@ class SpinIntegrator : protected Pointers {
 
  private:
   std::vector<double> sold, swork, snew;    // spherical: directions
-  std::vector<int> active;                  // magnitude, cartesian: atoms moved
-  std::vector<double> u0, u1, k1, lnoise, uprev, gprev;    // magnitude: u = ln |S|
+  std::vector<int> active;                  // cartesian: atoms moved
   std::vector<double> s0, s1, smid, kslope, zeta;          // cartesian: S = |S| s
 
   int nlocal_group(int) const;
   void refresh(const Refresh &);
   void record_solve(double);
-  void start_magnitude(int, int, const Noise &);
   void start_cartesian(int, int, const Noise &);
   void set_vectors(const std::vector<double> &, int);
 };

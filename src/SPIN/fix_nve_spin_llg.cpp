@@ -45,8 +45,6 @@
    step instead would be under-rotated by the scheme, which lowers the
    sampled temperature by an error of first order in the timestep.
 
-   Fix nve/spin/llb derives from this class: its transverse channel is this
-   equation with its own damping and an optional Larmor precession scale.
 ------------------------------------------------------------------------- */
 
 #include "fix_nve_spin_llg.h"
@@ -66,19 +64,10 @@ using namespace LAMMPS_NS;
 
 /* ---------------------------------------------------------------------- */
 
-FixNVESpinLLG::FixNVESpinLLG(LAMMPS *lmp, int narg, char **arg) : FixNVESpinLLG(lmp, narg, arg, 1)
-{
-}
-
-/* ----------------------------------------------------------------------
-   with parse = 0 the arguments are left to the constructor of a derived
-   class, whose parse_extra() is not called from this constructor
-------------------------------------------------------------------------- */
-
-FixNVESpinLLG::FixNVESpinLLG(LAMMPS *lmp, int narg, char **arg, int parse) :
+FixNVESpinLLG::FixNVESpinLLG(LAMMPS *lmp, int narg, char **arg) :
     FixNVESpinBase(lmp, narg, arg), bathbit(0), alpha(0.0), transverse_bath(nullptr)
 {
-  if (parse) parse_args(3, narg, arg);
+  parse_args(3, narg, arg);
 }
 
 /* ---------------------------------------------------------------------- */
@@ -150,7 +139,7 @@ void FixNVESpinLLG::advance_transverse(double dt)
     spinforce->magnetic_force(i, fm, SpinForce::RAW);
     transverse_omega(i, sp, fm, omega);
   };
-  auto refresh = [this]() { spinforce->refresh(SpinForce::RAW); };
+  auto refresh = [this]() { spinforce->refresh(); };
 
   if (scheme == SIB)
     integrator->spherical_sib(igroup, groupbit, dt, omega_of, refresh);
@@ -188,7 +177,7 @@ void FixNVESpinLLG::langevin_transverse(double dt)
     if (!(mask[i] & groupbit) || !(mask[i] & bathbit)) continue;
     const double alpha_i = damping(i);
     double omega[3];
-    llg_omega(sp[i], &fm_rand[3 * i], alpha_i, 1.0, omega);
+    llg_omega(sp[i], &fm_rand[3 * i], alpha_i, omega);
     if (spinforce->setforce_fix) {
       double zero[3] = {0.0, 0.0, 0.0};
       spinforce->setforce_fix->single_setforce_spin(i, omega);
@@ -227,30 +216,27 @@ double FixNVESpinLLG::damping(int i) const
    Landau-Lifshitz-Gilbert angular velocity for the unit spin direction sp
    and a magnetic force fm in rad/time:
      d(sp)/dt = omega x sp
-     omega = [scale fm - alpha (fm x sp)] / (1 + alpha^2)
+     omega = [fm - alpha (fm x sp)] / (1 + alpha^2)
 ------------------------------------------------------------------------- */
 
-void FixNVESpinLLG::llg_omega(const double *sp, const double *fm, double alpha, double scale,
-                              double *omega)
+void FixNVESpinLLG::llg_omega(const double *sp, const double *fm, double alpha, double *omega)
 {
   const double fmxsp[3] = {fm[1] * sp[2] - fm[2] * sp[1], fm[2] * sp[0] - fm[0] * sp[2],
                            fm[0] * sp[1] - fm[1] * sp[0]};
   const double pref = 1.0 / (1.0 + alpha * alpha);
-  omega[0] = (scale * fm[0] - alpha * fmxsp[0]) * pref;
-  omega[1] = (scale * fm[1] - alpha * fmxsp[1]) * pref;
-  omega[2] = (scale * fm[2] - alpha * fmxsp[2]) * pref;
+  omega[0] = (fm[0] - alpha * fmxsp[0]) * pref;
+  omega[1] = (fm[1] - alpha * fmxsp[1]) * pref;
+  omega[2] = (fm[2] - alpha * fmxsp[2]) * pref;
 }
 
 /* ----------------------------------------------------------------------
    precession vector of local atom i with spin direction sp and magnetic
    force fm.  Apply fix setforce/spin after adding bath damping, as fix
    nve/spin does, so setting the vector to zero freezes the spin direction.
-   The precession term alone is scaled by precession_scale(i), which is
-   1 except for the Larmor precession of fix nve/spin/llb.
 ------------------------------------------------------------------------- */
 
 void FixNVESpinLLG::transverse_omega(int i, const double *sp, const double *fm, double *omega)
 {
-  llg_omega(sp, fm, damping(i), precession_scale(i), omega);
+  llg_omega(sp, fm, damping(i), omega);
   if (spinforce->setforce_fix) spinforce->setforce_fix->single_setforce_spin(i, omega);
 }

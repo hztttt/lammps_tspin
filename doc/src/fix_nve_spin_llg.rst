@@ -224,7 +224,6 @@ Related commands
 """"""""""""""""
 
 :doc:`fix nve/spin <fix_nve_spin>`,
-:doc:`fix nve/spin/llb <fix_nve_spin_llb>`,
 :doc:`fix nve/spin/glsd <fix_nve_spin_glsd>`,
 :doc:`fix langevin/spin/llg <fix_langevin_spin_llg>`,
 :doc:`fix langevin/spin <fix_langevin_spin>`,

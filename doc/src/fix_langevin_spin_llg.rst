@@ -52,4 +52,4 @@ Related commands
 
 :doc:`fix nve/spin/llg <fix_nve_spin_llg>`,
 :doc:`fix langevin/spin <fix_langevin_spin>`,
-:doc:`fix langevin/spin/llb <fix_langevin_spin_llb>`
+:doc:`fix langevin/spin/glsd <fix_langevin_spin_glsd>`

@@ -29,8 +29,8 @@ namespace LAMMPS_NS {
 struct LangevinSpinRandomState;
 
 /* ----------------------------------------------------------------------
-   common base of the synchronous spin integrators fix nve/spin/llg,
-   nve/spin/llb, and nve/spin/glsd: the integration of the atom positions
+   common base of the synchronous spin integrators fix nve/spin/llg and
+   nve/spin/glsd: the integration of the atom positions
    around the spin step, the common keywords (incl. the numerical scheme,
    keyword integrator), bath restart routing, and the
    diagnostics.  The derived classes define the equation of motion of the

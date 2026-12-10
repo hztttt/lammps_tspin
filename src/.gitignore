@@ -401,8 +401,6 @@
 /fix_langevin_spin_llg.h
 /fix_langevin_spin_glsd.cpp
 /fix_langevin_spin_glsd.h
-/fix_langevin_spin_llb.cpp
-/fix_langevin_spin_llb.h
 /fix_langevin_spin.cpp
 /fix_langevin_spin.h
 /fix_langevin_tspin.cpp
@@ -419,8 +417,6 @@
 /fix_nve_spin_base.h
 /fix_nve_spin_glsd.cpp
 /fix_nve_spin_glsd.h
-/fix_nve_spin_llb.cpp
-/fix_nve_spin_llb.h
 /fix_nve_spin_llg.cpp
 /fix_nve_spin_llg.h
 /fix_nve_tspin.cpp

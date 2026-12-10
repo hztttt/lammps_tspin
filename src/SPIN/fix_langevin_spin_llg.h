@@ -32,7 +32,7 @@ class FixLangevinSpinLLG : public FixLangevinSpinBase {
   void *extract(const char *, int &) override;
   double transverse_damping() const { return alpha; }
   bool has_transverse_noise() const { return transverse_sigma > 0.0; }
-  virtual void reset_transverse_noise(double hbar, double dt);
+  void reset_transverse_noise(double hbar, double dt);
   double transverse_noise(int integration_groupbit, double dt, double dtv, std::vector<double> &);
 
  protected:

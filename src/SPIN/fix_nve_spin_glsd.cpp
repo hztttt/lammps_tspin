@@ -37,10 +37,11 @@
    evaluates as the full gradient: the contributions whose energy depends
    on the spin directions only have no component along the spin.
 
-   Each timestep is split as in fix nve/spin/llb: with thermal noise, half
-   a step of the deterministic equation, the noise of a full step, which is
-   exact since it is additive, and half a deterministic step.  The deterministic steps are the cartesian steps
-   of SpinIntegrator: with integrator sib (the default) the implicit
+   With thermal noise, each timestep is split into half a step of the
+   deterministic equation, the noise of a full step, which is exact since
+   it is additive, and half a deterministic step, as the random rotation of
+   fix nve/spin/llg.  The deterministic steps are the cartesian steps of
+   SpinIntegrator: with integrator sib (the default) the implicit
    midpoint rule, solved by iteration, which keeps |S| exactly for the
    precession alone, with integrator pc the predictor-corrector (Heun)
    method.  Atoms of zero spin magnitude
@@ -209,7 +210,7 @@ void FixNVESpinGLSD::advance_cartesian(double dt)
     const double field[3] = {pref * fm[0], pref * fm[1], pref * fm[2]};
     glsd_rate(moment, smag, field, rate);
   };
-  auto refresh = [this]() { spinforce->refresh(SpinForce::FULL); };
+  auto refresh = [this]() { spinforce->refresh(); };
 
   if (scheme == SIB)
     integrator->cartesian_sib(igroup, groupbit, dt, rate_of, refresh);
@@ -247,7 +248,7 @@ void FixNVESpinGLSD::glsd_rate(const double *moment, double smag, const double *
 }
 
 /* ----------------------------------------------------------------------
-   1-6 as fix nve/spin/llb, 7 = smallest spin magnitude after a step in
+   1-6 as in FixNVESpinBase, 7 = smallest spin magnitude after a step in
    this run (0 before the first step)
 ------------------------------------------------------------------------- */
 

@@ -23,7 +23,7 @@
    order of the atoms or on the domain decomposition.  The field is
    evaluated after the whole configuration of a stage has been stored in
    the atom arrays and communicated (Refresh), then the equation of motion
-   is evaluated atom by atom (Omega, ScalarRate, VectorRate).
+   is evaluated atom by atom (Omega, VectorRate).
 
    Scheme sib: the implicit midpoint rule, the field taken at the midpoint
    of the step and the implicit equation solved by fixed-point iteration,
@@ -37,8 +37,6 @@
                  length exactly, and the first one is the predictor of the
                  semi-implicit scheme of Mentink et al., J. Phys.: Condens.
                  Matter 22, 176001 (2010)
-     magnitude:  u(t+h) = u(t) + h du/dt( exp[(u(t) + u(t+h))/2] ),
-                 u = ln |S|, with secant steps (see magnitude_sib())
      cartesian:  S(t+h) = S(t) + h dS/dt( [S(t) + S(t+h)]/2 )
 
    Scheme pc: the predictor-corrector (Heun) method, two field evaluations,
@@ -48,10 +46,9 @@
    with the spin directions normalized after each stage.
 
    These steps integrate the deterministic equation only.  The thermal
-   noise enters between two half steps: for the magnitudes and the spin
-   vectors as an additive noise integrated exactly (magnitude_noise(),
-   cartesian_noise()), for the directions as the random rotation of fix
-   nve/spin/llg.
+   noise enters between two half steps: for the spin vectors as an
+   additive noise integrated exactly (cartesian_noise()), for the
+   directions as the random rotation of fix nve/spin/llg.
 ------------------------------------------------------------------------- */
 
 #include "spin_integrator.h"
@@ -63,13 +60,6 @@
 #include <cmath>
 
 using namespace LAMMPS_NS;
-
-// secant steps of the magnitude sib step: smallest change of u from which
-// the slope is estimated, and largest slope used (a slope near or above one
-// would make the step large and is not expected for a stable well)
-
-static constexpr double SECANT_MIN = 1.0e-13;
-static constexpr double SECANT_MAX = 0.5;
 
 /* ---------------------------------------------------------------------- */
 
@@ -254,132 +244,6 @@ void SpinIntegrator::spherical_pc(int igroup, int groupbit, double h, const Omeg
     sp[i][2] = swork[3 * i + 2];
   }
   comm->forward_comm();
-}
-
-/* ----------------------------------------------------------------------
-   start a magnitude step: the active spins (in the group, with a finite
-   magnitude), their u = ln |S|, and with noise, one random number of the
-   noise of the step for each of them
-------------------------------------------------------------------------- */
-
-void SpinIntegrator::start_magnitude(int igroup, int groupbit, const Noise &noise)
-{
-  double **sp = atom->sp;
-  int *mask = atom->mask;
-  const int nlocal = nlocal_group(igroup);
-
-  active.assign(nlocal, 0);
-  u0.assign(nlocal, 0.0);
-  u1.assign(nlocal, 0.0);
-  k1.assign(nlocal, 0.0);
-  lnoise.assign(nlocal, 0.0);
-
-  for (int i = 0; i < nlocal; i++) {
-    if (!(mask[i] & groupbit) || (sp[i][3] <= 0.0)) continue;
-    active[i] = 1;
-    u0[i] = u1[i] = log(sp[i][3]);
-    if (noise) lnoise[i] = noise();
-  }
-}
-
-/* ----------------------------------------------------------------------
-   u = ln |S| of the group over time h with scheme sib.  The plain
-   iteration u <- g(u) diverges for a spin whose drive changes quickly with
-   its magnitude, h |dg/du| > 1, as for large magnitudes in a steep Landau
-   energy, so from the second iteration on each spin takes a secant step
-   with the slope of g estimated from its last two iterates, which needs no
-   additional evaluation and converges to the same solution.
-------------------------------------------------------------------------- */
-
-void SpinIntegrator::magnitude_sib(int igroup, int groupbit, double h, const ScalarRate &rate,
-                                   const Refresh &update)
-{
-  double **sp = atom->sp;
-  start_magnitude(igroup, groupbit, Noise());
-  const int n = (int) active.size();
-
-  uprev.assign(n, 0.0);
-  gprev.assign(n, 0.0);
-
-  double residual = 0.0;
-  for (int iter = 0; iter < maxiter; iter++) {
-    for (int i = 0; i < n; i++)
-      if (active[i]) sp[i][3] = exp(0.5 * (u0[i] + u1[i]));
-    refresh(update);
-
-    double local = 0.0;
-    for (int i = 0; i < n; i++) {
-      if (!active[i]) continue;
-      const double g = u0[i] + h * rate(i);
-      double unew = g;
-      if (iter > 0) {
-        const double du = u1[i] - uprev[i];
-        if (fabs(du) > SECANT_MIN) {
-          const double slope = std::min((g - gprev[i]) / du, SECANT_MAX);
-          unew = u1[i] + (g - u1[i]) / (1.0 - slope);
-        }
-      }
-      local = std::max(local, fabs(unew - u1[i]));
-      uprev[i] = u1[i];
-      gprev[i] = g;
-      u1[i] = unew;
-    }
-
-    MPI_Allreduce(&local, &residual, 1, MPI_DOUBLE, MPI_MAX, world);
-    if (residual <= tolerance) break;
-  }
-
-  for (int i = 0; i < n; i++)
-    if (active[i]) sp[i][3] = exp(u1[i]);
-  comm->forward_comm();
-
-  record_solve(residual);
-}
-
-/* ----------------------------------------------------------------------
-   u = ln |S| of the group over time h with scheme pc
-------------------------------------------------------------------------- */
-
-void SpinIntegrator::magnitude_pc(int igroup, int groupbit, double h, const ScalarRate &rate,
-                                  const Refresh &update)
-{
-  double **sp = atom->sp;
-  start_magnitude(igroup, groupbit, Noise());
-  const int n = (int) active.size();
-
-  // predictor, with every rate computed before any magnitude is changed
-
-  refresh(update);
-  for (int i = 0; i < n; i++) {
-    if (!active[i]) continue;
-    k1[i] = rate(i);
-    u1[i] = u0[i] + h * k1[i];
-  }
-  for (int i = 0; i < n; i++)
-    if (active[i]) sp[i][3] = exp(u1[i]);
-
-  // corrector
-
-  refresh(update);
-  for (int i = 0; i < n; i++)
-    if (active[i]) u1[i] = u0[i] + 0.5 * h * (k1[i] + rate(i));
-  for (int i = 0; i < n; i++)
-    if (active[i]) sp[i][3] = exp(u1[i]);
-  comm->forward_comm();
-}
-
-/* ----------------------------------------------------------------------
-   additive noise of u = ln |S| alone, which is integrated exactly:
-   u += one random number of noise per spin
-------------------------------------------------------------------------- */
-
-void SpinIntegrator::magnitude_noise(int igroup, int groupbit, const Noise &noise)
-{
-  double **sp = atom->sp;
-  start_magnitude(igroup, groupbit, noise);
-  const int n = (int) active.size();
-  for (int i = 0; i < n; i++)
-    if (active[i]) sp[i][3] = exp(u0[i] + lnoise[i]);
 }
 
 /* ----------------------------------------------------------------------

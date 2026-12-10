@@ -115,7 +115,6 @@ parenthesis: g = GPU, i = INTEL, k = KOKKOS, o = OPENMP, t = OPT.
    * :doc:`langevin/eff <fix_langevin_eff>`
    * :doc:`langevin/spin <fix_langevin_spin>`
    * :doc:`langevin/spin/glsd <fix_langevin_spin_glsd>`
-   * :doc:`langevin/spin/llb <fix_langevin_spin_llb>`
    * :doc:`langevin/spin/llg <fix_langevin_spin_llg>`
    * :doc:`langevin/tspin <fix_langevin_tspin>`
    * :doc:`lb/fluid <fix_lb_fluid>`
@@ -169,7 +168,6 @@ parenthesis: g = GPU, i = INTEL, k = KOKKOS, o = OPENMP, t = OPT.
    * :doc:`nve/bpm/sphere <fix_nve_bpm_sphere>`
    * :doc:`nve/spin <fix_nve_spin>`
    * :doc:`nve/spin/glsd <fix_nve_spin_glsd>`
-   * :doc:`nve/spin/llb <fix_nve_spin_llb>`
    * :doc:`nve/spin/llg <fix_nve_spin_llg>`
    * :doc:`nve/tspin <fix_nve_tspin>`
    * :doc:`nph/tspin <fix_nvt_tspin>`

@@ -50,11 +50,12 @@ and atomic motions.  The command :doc:`fix nve/spin/llg
 advances all spins together, with a fixed number of magnetic field
 evaluations per timestep.  It also works with magnetic
 pair styles that compute the field of all spins at once, such as
-machine-learning potentials.  The command :doc:`fix nve/spin/llb
-<fix_nve_spin_llb>`, with the spin bath :doc:`fix langevin/spin/llb
-<fix_langevin_spin_llb>`, adds the relaxation and thermal fluctuations
-of the spin magnitudes (Landau-Lifshitz-Bloch dynamics); the energy of
-the magnitudes can be given by :doc:`fix landau/spin <fix_landau_spin>`.
+machine-learning potentials.  The command :doc:`fix nve/spin/glsd
+<fix_nve_spin_glsd>`, with the spin bath :doc:`fix langevin/spin/glsd
+<fix_langevin_spin_glsd>`, moves the spin vectors as a whole, so that
+the spin magnitudes also relax and fluctuate (generalized Langevin spin
+dynamics); the energy of the magnitudes can be given by :doc:`fix
+landau/spin <fix_landau_spin>`.
 The command :doc:`fix mc/spin <fix_mc_spin>` samples the spins with the
 Metropolis Monte Carlo method, optionally with variable magnitudes, and
 can be combined with an integrator of the atoms such as :doc:`fix nve

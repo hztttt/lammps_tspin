@@ -64,10 +64,6 @@
                    the spin magnitudes added, with the force computation at
                    the first step of each run.
      FULL          the full gradient, for the integrators of the spin vectors
-     LONGITUDINAL  the sum of the contributions with a component along the
-                   spin, which has the radial component of the full gradient,
-                   for the integrators of the spin magnitudes; the other
-                   contributions add nothing to it and are not evaluated
 ------------------------------------------------------------------------- */
 
 #include "spin_force.h"
@@ -155,7 +151,7 @@ void SpinForce::init_field()
 
 /* ----------------------------------------------------------------------
    which contributions of the pair styles are full gradients, for the
-   integrators that need FULL or LONGITUDINAL; after init_field()
+   integrators that need FULL; after init_field()
 ------------------------------------------------------------------------- */
 
 void SpinForce::classify()
@@ -202,14 +198,13 @@ int SpinForce::magnitude_energy() const
 
 /* ----------------------------------------------------------------------
    make the current spins (and positions) known to the ghost atoms, and
-   re-run the pair style if its field is evaluated as a whole and the part
-   mode of the magnetic force needs it
+   re-run the pair style if its field is evaluated as a whole
 ------------------------------------------------------------------------- */
 
-void SpinForce::refresh(int mode)
+void SpinForce::refresh()
 {
   comm->forward_comm();
-  if (field_global && ((mode != LONGITUDINAL) || global_full)) evaluate_pair();
+  if (field_global) evaluate_pair();
 }
 
 /* ----------------------------------------------------------------------
@@ -250,8 +245,7 @@ void SpinForce::evaluate_pair()
 
 /* ----------------------------------------------------------------------
    part mode of the magnetic force fm on local atom i at the current
-   configuration, which must have been refreshed for the same part; FULL
-   and LONGITUDINAL after classify()
+   configuration, which must have been refreshed; FULL after classify()
 ------------------------------------------------------------------------- */
 
 void SpinForce::magnetic_force(int i, double *fmi, int mode)
@@ -276,33 +270,25 @@ void SpinForce::magnetic_force(int i, double *fmi, int mode)
   }
 
   // fdir collects the contributions whose energy depends on the spin
-  // directions only, which FULL alone needs; ffull the full gradients
+  // directions only, ffull the full gradients
 
-  const int with_dir = (mode == FULL) ? 1 : 0;
   double fdir[3] = {0.0, 0.0, 0.0};
   double ffull[3] = {0.0, 0.0, 0.0};
 
   if (field_global) {
-    double *target = global_full ? ffull : (with_dir ? fdir : nullptr);
-    if (target) {
-      double **fm = atom->fm;
-      target[0] += fm[i][0];
-      target[1] += fm[i][1];
-      target[2] += fm[i][2];
-    }
+    double *target = global_full ? ffull : fdir;
+    double **fm = atom->fm;
+    target[0] += fm[i][0];
+    target[1] += fm[i][1];
+    target[2] += fm[i][2];
   } else {
-    for (std::size_t k = 0; k < spin_pairs.size(); k++) {
-      if (pair_full[k])
-        spin_pairs[k]->compute_single_pair(i, ffull);
-      else if (with_dir)
-        spin_pairs[k]->compute_single_pair(i, fdir);
-    }
+    for (std::size_t k = 0; k < spin_pairs.size(); k++)
+      spin_pairs[k]->compute_single_pair(i, pair_full[k] ? ffull : fdir);
   }
 
   for (auto &ifix : precession_fixes) {
     if (!(mask[i] & ifix->groupbit)) continue;
     if (ifix->zeeman_flag) ifix->compute_zeeman(i, ffull);
-    if (!with_dir) continue;
     if (ifix->stt_flag) ifix->compute_stt(spi, fdir);
     if (ifix->aniso_flag) ifix->compute_anisotropy(spi, fdir);
     if (ifix->cubic_flag) ifix->compute_cubic(spi, fdir);

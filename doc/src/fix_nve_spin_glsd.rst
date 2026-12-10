@@ -74,35 +74,47 @@ With *precession larmor* (the default), :math:`\Gamma_i = g/\hbar`, the
 precession of a magnetic moment with *g* Bohr magnetons per
 :math:`\hbar` of angular momentum, independent of the spin magnitude.
 With *precession lammps*, :math:`\Gamma_i = |\vec{S}_i|/\hbar`: the
-precession of the fixed-length integrators :doc:`fix nve/spin/llg
-<fix_nve_spin_llg>` and :doc:`fix nve/spin/llb <fix_nve_spin_llb>`, in
-which the precession rate of the spin direction is the magnetic force
-*fm* of the SPIN package itself.  The keyword *pscale* multiplies
-:math:`\Gamma_i`, for example by :math:`1/(1+\alpha^2)` to reproduce
-the precession of the Gilbert form of fix nve/spin/llb with the damping
-:math:`\alpha`.
+precession of the fixed-length integrator :doc:`fix nve/spin/llg
+<fix_nve_spin_llg>`, in which the precession rate of the spin direction
+is the magnetic force *fm* of the SPIN package itself.  The keyword
+*pscale* multiplies :math:`\Gamma_i`, for example by
+:math:`1/(1+\alpha^2)` to reproduce the precession of the Gilbert form
+of fix nve/spin/llg with the damping :math:`\alpha`.
 
 The field is obtained from the magnetic force in the convention of
 :doc:`fix nve/tspin <fix_nve_tspin>`,
-:math:`\vec{H}_i = \hbar\,\vec{fm}_i/|\vec{S}_i|`, which is evaluated as
-for :doc:`fix nve/spin/llb <fix_nve_spin_llb>`: the contributions of the
-pair styles and of :doc:`fix precession/spin <fix_precession_spin>`
-whose energy depends on the spin directions only have no component
-along the spin, and that component comes from the terms whose energy
-depends on the spin magnitude, such as :doc:`fix landau/spin
-<fix_landau_spin>`.  With :math:`\lambda > 0`, the fix stops with an
-error unless such a term other than the Zeeman term is defined.  The
-energy must keep the spin magnitudes finite.
 
-Compared with fix nve/spin/llb, whose transverse and longitudinal
-mobilities are :math:`\alpha_\perp |\vec{S}|^2/(\hbar(1+\alpha_\perp^2))`
-and :math:`\alpha_\parallel |\vec{S}|^2/\hbar`, the mobility of this fix
-is a constant.  Both sample the same distribution; their dynamics differ
-for spins far from the magnitude at which the mobilities agree,
-:math:`\lambda = \alpha_\parallel R_0^2/\hbar`.
+.. math::
 
-Each timestep is split as in fix nve/spin/llb.  With thermal noise, it
-consists of half a step of the deterministic equation, the noise of a
+   \vec{H}_i = \frac{\hbar\,\vec{fm}_i}{|\vec{S}_i|}, \qquad
+   \vec{fm}_i = \frac{|\vec{S}_i|}{\hbar}
+   \left(-\frac{\partial E}{\partial\vec{S}_i}\right).
+
+Its component along the spin comes from the terms whose energy depends
+on the spin magnitudes:
+
+* :doc:`fix landau/spin <fix_landau_spin>` and :doc:`fix spring/tspin
+  <fix_spring_tspin>`,
+* the Zeeman term of :doc:`fix precession/spin <fix_precession_spin>`,
+* spin pair styles that provide the derivative of the energy with
+  respect to the full spin vector, such as :doc:`pair_style
+  spin/dipole/cut <pair_spin_dipole>`,
+* a pair style that is not part of the SPIN package,
+  such as *pair_style deepspin* of DeePMD-kit.  Its magnetic force must
+  follow the convention of fix nve/tspin, i.e. include the derivative
+  with respect to the spin magnitude.
+
+The energies of the other spin pair styles and of the anisotropy terms
+of fix precession/spin depend on the spin directions only.  Their
+magnetic force is computed with the spin direction treated as a free
+vector and has a component along the spin, which is not a force on the
+magnitude; the fix removes it.  With :math:`\lambda > 0`, the fix stops
+with an error unless a term other than the Zeeman term depends on the
+spin magnitudes.  The energy must also keep the magnitudes finite,
+which usually requires fix landau/spin; otherwise they grow without
+limit at finite temperature.
+
+With thermal noise, each timestep consists of half a step of the deterministic equation, the noise of a
 full timestep, which is additive and therefore exact, and another half
 step of the deterministic equation.  With *integrator pc*, the deterministic steps use the
 predictor-corrector (Heun) method, with two field evaluations per half
@@ -129,9 +141,9 @@ group as this fix.  Without it, the mobility can be given with the
 *lambda* keyword for damped dynamics without thermal noise; it defaults
 to zero.
 
-At the first timestep of each run, the magnetic field is rebuilt in the
-selected way and compared with the field of the force computation, as
-for fix nve/spin/llb.
+At the first timestep of each run, the magnetic field is rebuilt and
+compared with the field of the force computation, as for fix
+nve/spin/llg; the comparison includes the components along the spins.
 
 ----------
 
@@ -164,15 +176,29 @@ This fix is part of the SPIN package.  It is only enabled if LAMMPS was
 built with that package.  See the :doc:`Build package <Build_package>`
 page for more info.
 
-The restrictions of :doc:`fix nve/spin/llb <fix_nve_spin_llb>` apply.
-This fix cannot be combined with fix langevin/spin or fix
-langevin/spin/llb.
+This fix requires :doc:`atom_style spin <atom_style>`.  It cannot be used
+with :doc:`run_style respa <run_style>`, with another spin integrator,
+with the inertial spin dynamics commands, with :doc:`fix setforce/spin
+<fix_setforce>`, or with :doc:`fix langevin/spin <fix_langevin_spin>` and
+:doc:`fix langevin/spin/llg <fix_langevin_spin_llg>`.  When the pair
+style is run as a whole for the magnetic field, the spin pair styles in
+it must either all provide the derivative with respect to the full spin
+vector or none of them.  In the latter case no other pair style may add
+to the magnetic force, which is checked at the first timestep of each
+run: a pair style such as *pair_style deepspin* cannot be combined with
+spin pair styles whose energies depend on the spin directions only.
+
+With thermal noise, each processor draws its own random numbers for its
+atoms in the order in which it stores them, so the trajectories depend on
+the number of processors and on the sorting of the atoms; use
+:doc:`atom_modify sort 0 0.0 <atom_modify>` for trajectories that can be
+reproduced exactly.
 
 Related commands
 """"""""""""""""
 
 :doc:`fix langevin/spin/glsd <fix_langevin_spin_glsd>`,
-:doc:`fix nve/spin/llb <fix_nve_spin_llb>`,
+:doc:`fix nve/spin/llg <fix_nve_spin_llg>`,
 :doc:`fix landau/spin <fix_landau_spin>`
 
 Default
