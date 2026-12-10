@@ -362,12 +362,11 @@ void FixNVESpinBase::nve_x()
   int nlocal = atom->nlocal;
   if (igroup == atom->firstgroup) nlocal = atom->nfirst;
 
-  const double dth = 0.5 * dtv;
   for (int i = 0; i < nlocal; i++)
     if (mask[i] & groupbit) {
-      x[i][0] += dth * v[i][0];
-      x[i][1] += dth * v[i][1];
-      x[i][2] += dth * v[i][2];
+      x[i][0] += 0.5 * dtv * v[i][0];
+      x[i][1] += 0.5 * dtv * v[i][1];
+      x[i][2] += 0.5 * dtv * v[i][2];
     }
 }
 
