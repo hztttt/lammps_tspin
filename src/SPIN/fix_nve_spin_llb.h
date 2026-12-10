@@ -45,6 +45,7 @@ class FixNVESpinLLB : public FixNVESpinLLG {
 
   int parse_extra(int, int, char **) override;
   void init_bath() override;
+  void check_magnitude_energy() override;
   void advance_spins() override;
   double precession_scale(int) const override;
 

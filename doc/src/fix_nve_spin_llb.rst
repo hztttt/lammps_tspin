@@ -13,7 +13,7 @@ Syntax
 * ID, group-ID are documented in :doc:`fix <fix>` command
 * nve/spin/llb = style name of this fix command
 * zero or more keyword/value pairs may be appended
-* keyword = *integrator* or *lattice* or *field* or *precession* or *g* or *alpha_perp* or *alpha_par* or *maxiter* or *tol*
+* keyword = *integrator* or *lattice* or *precession* or *g* or *alpha_perp* or *alpha_par* or *maxiter* or *tol*
 
   .. parsed-literal::
 
@@ -23,10 +23,6 @@ Syntax
        *lattice* value = *moving* or *frozen*
          moving = integrate the spins and the atomic positions
          frozen = integrate the spins only
-       *field* value = *auto* or *perspin* or *global*
-         auto = same as perspin
-         perspin = evaluate the magnetic field of each spin separately
-         global = evaluate the magnetic field by re-running the pair style
        *precession* value = *lammps* or *larmor*
          lammps = precession rate of the direction equal to the magnetic force fm
          larmor = precession rate g/hbar times the field, independent of the spin magnitude
@@ -107,7 +103,7 @@ It comes from the terms whose energy depends on the spin magnitudes:
 * spin pair styles that provide the derivative of the energy with
   respect to the full spin vector, such as :doc:`pair_style
   spin/dipole/cut <pair_spin_dipole>`,
-* with *field global*, a pair style that is not part of the SPIN package,
+* a pair style that is not part of the SPIN package,
   such as *pair_style deepspin* of DeePMD-kit.  Its magnetic force must
   follow the convention of fix nve/tspin, i.e. include the derivative
   with respect to the spin magnitude.
@@ -148,12 +144,12 @@ exact for the noise alone.  This avoids the errors of first order in
 the timestep of the sampled distributions that the implicit steps would
 cause by reducing the effect of a noise held within them, at the cost of
 one more step of the directions per timestep.  When the atoms move, their positions are integrated with
-velocity Verlet as in fix nve/spin/llg.  The *field* keyword works as for
-:doc:`fix nve/spin/llg <fix_nve_spin_llg>`.  Each longitudinal half step
+velocity Verlet as in fix nve/spin/llg.  The magnetic field is evaluated
+as for :doc:`fix nve/spin/llg <fix_nve_spin_llg>`.  Each longitudinal half step
 evaluates the longitudinal force once per iteration of the implicit step
-with *integrator sib*, and twice with *integrator pc*; with *field global* and a
-pair style whose energy depends on the spin magnitudes, each evaluation
-re-runs the pair style.
+with *integrator sib*, and twice with *integrator pc*; with a pair style
+that is run as a whole and whose energy depends on the spin magnitudes,
+each evaluation re-runs the pair style.
 
 The finite timestep biases the sampled distributions, by an amount that
 grows with the product of damping and timestep.  For a single spin in a
@@ -217,7 +213,8 @@ This fix requires :doc:`atom_style spin <atom_style>`.  It cannot be used
 with :doc:`run_style respa <run_style>`, with another spin integrator,
 with the inertial spin dynamics commands, with :doc:`fix setforce/spin
 <fix_setforce>`, or with :doc:`fix langevin/spin
-<fix_langevin_spin>`.  With *field global*, the spin pair styles must
+<fix_langevin_spin>`.  When the pair style is run as a whole for the
+magnetic field, the spin pair styles in it must
 either all provide the derivative with respect to the full spin vector
 or none of them.  In the latter case no other pair style may add to the
 magnetic force, which is checked at the first timestep of each run: a
@@ -241,7 +238,7 @@ Related commands
 Default
 """""""
 
-The keyword defaults are integrator = sib, lattice = moving, field = auto,
+The keyword defaults are integrator = sib, lattice = moving,
 precession = lammps, g = 2.0,
 alpha_perp = 0.0, alpha_par = 0.0, maxiter = 10, and tol = 1.0e-12.
 

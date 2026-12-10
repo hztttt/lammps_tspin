@@ -56,7 +56,6 @@ class FixNVESpinBase : public Fix {
 
   int scheme;               // numerical scheme of the spin steps, SIB or PC
   int lattice_flag;         // 1 if atom positions are integrated
-  int field_mode;           // choice of the field keyword
   int check_parallel;       // 1 if the field check includes the components along the spins
                             // and the radial fields, for integrators of the spin magnitudes
   int field_checked;        // 1 once the field of the first step has been verified
@@ -79,6 +78,8 @@ class FixNVESpinBase : public Fix {
   int parse_scheme(const char *, int);
   int parse_precession(int, int, char **);
   virtual void init_bath() = 0;
+  // checks that need the final evaluation of the pair field, at the first step of a run
+  virtual void check_magnitude_energy() {}
   void bind_bath(class FixLangevinSpinBase *, bool noise_enabled);
   class FixLangevinSpinBase *current_bath() const;
 

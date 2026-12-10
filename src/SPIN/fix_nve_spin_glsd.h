@@ -46,6 +46,7 @@ class FixNVESpinGLSD : public FixNVESpinBase {
 
   int parse_extra(int, int, char **) override;
   void init_bath() override;
+  void check_magnitude_energy() override;
   void advance_spins() override;
 
   void advance_cartesian(double dt);

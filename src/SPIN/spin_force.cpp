@@ -34,7 +34,7 @@
      - the spin pair styles, spin by spin from
        PairSpin::compute_single_pair(), or, for pair styles without a
        per-spin entry point such as machine-learning potentials, by
-       re-running the whole pair style (keyword field global),
+       re-running the whole pair style (chosen automatically, see init_field()),
      - fix precession/spin, term by term,
      - the fixes with an energy of the spin magnitudes (SpinFieldFix, such
        as fix landau/spin), fm_i = |S_i| L_i s_i with the longitudinal drive
@@ -133,21 +133,21 @@ void SpinForce::find_contributions()
 }
 
 /* ----------------------------------------------------------------------
-   how the pair field is evaluated at intermediate configurations, for the
-   choice field_mode of keyword field
+   how the pair field is evaluated at intermediate configurations, chosen
+   at the start of each run: spin by spin from the spin pair styles, or, if
+   there are none but another pair style, such as a machine-learning model,
+   by re-running the pair style as a whole.  check() revises the choice at
+   the first step of the run (see there).
 ------------------------------------------------------------------------- */
 
-void SpinForce::init_field(int field_mode)
+void SpinForce::init_field()
 {
-  if ((field_mode == FIELD_GLOBAL) && !force->pair)
-    error->all(FLERR, Error::NOLASTLINE, "Fix {} field global requires a pair style",
-               owner->style);
-  field_global = (field_mode == FIELD_GLOBAL) ? 1 : 0;
+  field_global = (force->pair && spin_pairs.empty()) ? 1 : 0;
 
   // a pair style without per-spin field, such as a machine-learning model
   // that may run on a GPU, need not reproduce its field to the last digit
 
-  field_tol_loose = (field_global && spin_pairs.empty()) ? 1 : 0;
+  field_tol_loose = field_global;
 
   classified = global_full = 0;
   pair_full.clear();
@@ -177,8 +177,8 @@ void SpinForce::classify()
       global_full = 1;
     else if (nfull > 0)
       error->all(FLERR, Error::NOLASTLINE,
-                 "Fix {} field global cannot separate the longitudinal force of spin pair "
-                 "styles with and without the full spin gradient; use field perspin",
+                 "Fix {} cannot separate the longitudinal force of spin pair styles with and "
+                 "without the full spin gradient when the pair style is re-run as a whole",
                  owner->style);
   }
   classified = 1;
@@ -333,7 +333,11 @@ void SpinForce::magnetic_force(int i, double *fmi, int mode)
    two re-runs of the pair style; a deviation above the tolerance stops the
    run.  A re-run pair style whose field classify() took as one of the spin
    directions only must contain nothing but the spin pair styles: their
-   field, evaluated spin by spin, must be all of it.
+   field, evaluated spin by spin, must be all of it.  The evaluation of the
+   pair field chosen by init_field() may change here: a pair style without
+   spin pair styles that adds no field is not re-run, and the pair style is
+   re-run as a whole if its spin pair styles alone do not reproduce the
+   field, as for a hybrid of a machine-learning model and spin pair styles.
 ------------------------------------------------------------------------- */
 
 void SpinForce::check(int groupbit, int parallel, double *result)
@@ -351,14 +355,17 @@ void SpinForce::check(int groupbit, int parallel, double *result)
   // run it twice and take the difference as the floor of the comparison
 
   // deviation, field scale, re-run spread, field outside the spin pair
-  // styles, and the scale of the re-run field
+  // styles, the scale of the re-run field, and its largest value anywhere
 
-  double local[5] = {0.0, 0.0, 0.0, 0.0, 0.0};
+  double local[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
   if (field_global) {
     evaluate_pair();
     std::vector<double> fmfirst(3 * (size_t) nlocal);
     for (int i = 0; i < nlocal; i++)
-      for (int d = 0; d < 3; d++) fmfirst[3 * i + d] = fm[i][d];
+      for (int d = 0; d < 3; d++) {
+        fmfirst[3 * i + d] = fm[i][d];
+        local[5] = std::max(local[5], fabs(fm[i][d]));
+      }
     evaluate_pair();
     for (int i = 0; i < nlocal; i++)
       for (int d = 0; d < 3; d++)
@@ -409,28 +416,50 @@ void SpinForce::check(int groupbit, int parallel, double *result)
   for (int i = 0; i < nlocal; i++)
     for (int d = 0; d < 3; d++) fm[i][d] = fmpost[3 * i + d];
 
-  double all[5];
-  MPI_Allreduce(local, all, 5, MPI_DOUBLE, MPI_MAX, world);
+  double all[6];
+  MPI_Allreduce(local, all, 6, MPI_DOUBLE, MPI_MAX, world);
   result[0] = all[0];
   result[1] = all[1];
   result[2] = all[2];
 
+  // a pair style without spin pair styles that adds nothing to the magnetic
+  // force, such as a potential of the lattice alone, need not be re-run
+
+  if (field_global && spin_pairs.empty() && (all[5] == 0.0)) {
+    field_global = field_tol_loose = 0;
+    if (classified) classify();
+  }
+
   double tol = std::max(1.0e-8 * result[1], 10.0 * result[2]);
   if (field_tol_loose) tol = std::max(tol, 1.0e-4 * result[1]);
+
+  // a pair style besides the spin pair styles may contribute to the field:
+  // re-run the pair style as a whole from now on and check again
+
+  if ((result[0] > tol) && !field_global && !spin_pairs.empty()) {
+    field_global = 1;
+    if (classified) classify();
+    if (comm->me == 0)
+      utils::logmesg(lmp,
+                     "Fix {}: the field of the spin pair styles alone differs from the force "
+                     "computation; the pair style is re-run as a whole for the field\n",
+                     owner->style);
+    check(groupbit, parallel, result);
+    return;
+  }
 
   if (result[0] > tol)
     error->all(FLERR, Error::NOLASTLINE,
                "Fix {} cannot rebuild the magnetic field of the force computation: largest "
                "deviation {:.6g} for a field scale of {:.6g} (tolerance {:.3g}).  A pair style, "
                "fix, or long-range solver contributes to the magnetic force in a way this "
-               "integrator cannot re-evaluate{}",
-               owner->style, result[0], result[1], tol,
-               field_global ? "" : "; for a pair style without a per-spin field use field global");
+               "integrator cannot re-evaluate",
+               owner->style, result[0], result[1], tol);
 
   const double tol_pair = std::max(1.0e-8 * all[4], 10.0 * result[2]);
   if (all[3] > tol_pair)
     error->all(FLERR, Error::NOLASTLINE,
-               "Fix {} field global: a pair style other than the spin pair styles adds to the "
+               "Fix {}: a pair style other than the spin pair styles adds to the "
                "magnetic force (largest difference {:.6g} for a field scale of {:.6g}), which "
                "cannot be combined with spin pair styles whose energies depend on the spin "
                "directions only",

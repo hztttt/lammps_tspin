@@ -13,7 +13,7 @@ Syntax
 * ID, group-ID are documented in :doc:`fix <fix>` command
 * nve/spin/glsd = style name of this fix command
 * zero or more keyword/value pairs may be appended
-* keyword = *integrator* or *lattice* or *field* or *precession* or *g* or *pscale* or *lambda* or *maxiter* or *tol*
+* keyword = *integrator* or *lattice* or *precession* or *g* or *pscale* or *lambda* or *maxiter* or *tol*
 
   .. parsed-literal::
 
@@ -23,10 +23,6 @@ Syntax
        *lattice* value = *moving* or *frozen*
          moving = integrate the spins and the atomic positions
          frozen = integrate the spins only
-       *field* value = *auto* or *perspin* or *global*
-         auto = same as perspin
-         perspin = evaluate the magnetic field of each spin separately
-         global = evaluate the magnetic field by re-running the pair style
        *precession* value = *larmor* or *lammps*
          larmor = precession rate g/hbar times the field, independent of the spin magnitude
          lammps = precession rate \|S\|/hbar times the field, as in fix nve/spin/llg
@@ -48,7 +44,7 @@ Examples
    fix bath all langevin/spin/glsd temp 300.0 lambda 728.0 seed 48279
    fix move all nve/spin/glsd lattice frozen integrator pc
 
-   fix move all nve/spin/glsd field global precession lammps tol 1.0e-6
+   fix move all nve/spin/glsd precession lammps tol 1.0e-6
 
 Description
 """""""""""
@@ -120,8 +116,8 @@ the beginning and the end of the step, so that for :math:`\lambda = 0`
 and an energy of the spin directions only, the spins move as with the
 spherical midpoint method of fix nve/spin/llg.  When the atoms move, their
 positions are integrated with velocity
-Verlet as in :doc:`fix nve/spin/llg <fix_nve_spin_llg>`.  The *field*
-keyword works as for fix nve/spin/llg.
+Verlet as in :doc:`fix nve/spin/llg <fix_nve_spin_llg>`.  The magnetic
+field is evaluated as for fix nve/spin/llg.
 
 Atoms of zero spin magnitude at the start of a timestep, such as
 non-magnetic atoms, are not moved.  Start magnetic atoms from a finite
@@ -153,7 +149,7 @@ various :doc:`output commands <Howto_output>`.  The vector values are
 
   #. largest deviation of the rebuilt field at the start of the run (rad/ps)
   #. largest field component at that time (rad/ps)
-  #. difference between two evaluations of the pair style with *field global* (rad/ps)
+  #. difference between two evaluations of the pair style run as a whole (rad/ps)
   #. average number of field evaluations per timestep in this run
   #. fraction of the implicit steps of this run that ended without convergence
   #. largest final change of a spin vector component in an implicit step of this run
@@ -182,8 +178,8 @@ Related commands
 Default
 """""""
 
-The keyword defaults are integrator = sib, lattice = moving, field =
-auto, precession = larmor, g = 2.0, pscale = 1.0, lambda = 0.0,
+The keyword defaults are integrator = sib, lattice = moving,
+precession = larmor, g = 2.0, pscale = 1.0, lambda = 0.0,
 maxiter = 10, and tol = 1.0e-12.
 
 ----------

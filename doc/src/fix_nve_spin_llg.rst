@@ -13,7 +13,7 @@ Syntax
 * ID, group-ID are documented in :doc:`fix <fix>` command
 * nve/spin/llg = style name of this fix command
 * zero or more keyword/value pairs may be appended
-* keyword = *integrator* or *lattice* or *field* or *maxiter* or *tol*
+* keyword = *integrator* or *lattice* or *maxiter* or *tol*
 
   .. parsed-literal::
 
@@ -23,10 +23,6 @@ Syntax
        *lattice* value = *moving* or *frozen*
          moving = integrate the spins and the atomic positions
          frozen = integrate the spins only
-       *field* value = *auto* or *perspin* or *global*
-         auto = same as perspin
-         perspin = evaluate the magnetic field of each spin separately
-         global = evaluate the magnetic field by re-running the pair style
        *maxiter* value = N
          N = largest number of field evaluations per implicit step (*integrator sib*)
        *tol* value = delta
@@ -38,7 +34,7 @@ Examples
 .. code-block:: LAMMPS
 
    fix 1 all nve/spin/llg lattice moving
-   fix 1 all nve/spin/llg lattice frozen maxiter 4 field global
+   fix 1 all nve/spin/llg lattice frozen maxiter 4
 
    fix 1 all precession/spin zeeman 1.0 0.0 0.0 1.0
    fix 2 all langevin/spin/llg 300.0 0.1 48279
@@ -149,24 +145,29 @@ included, as with :doc:`fix nve/spin
 <fix_nve_spin>`.  Spins whose precession vector is set to zero therefore
 keep their directions also in contact with a spin bath.
 
-The *field* keyword selects how the magnetic field is evaluated at the
-intermediate configurations of a timestep.  With *perspin* (the default),
-the field of each spin is computed from the spin pair styles and :doc:`fix
-precession/spin <fix_precession_spin>`.  With *global*, the pair style is run as a whole
-for every field evaluation, which is needed for magnetic pair styles
-that do not belong to the SPIN package and cannot compute the field of
-one spin alone, such as *pair_style deepspin* of DeePMD-kit.  In this
-case, the cost of a timestep is dominated by the field evaluations: two
-with *integrator pc*, and up to *maxiter* with *integrator sib*, twice as many
-with a spin bath.
+The magnetic field at the intermediate configurations of a timestep is
+evaluated in one of two ways, chosen automatically.  With spin pair
+styles, the field of each spin is computed from them and :doc:`fix
+precession/spin <fix_precession_spin>` one spin at a time.  Magnetic pair
+styles that do not belong to the SPIN package, such as *pair_style
+deepspin* of DeePMD-kit, cannot compute the field of one spin alone: the
+pair style is then run as a whole for every field evaluation.  This is
+the case for a pair style without spin pair styles, and for a hybrid pair
+style whose spin pair styles alone do not give the field of the force
+computation.  The cost of a timestep is then dominated by the field
+evaluations: two with *integrator pc*, and up to *maxiter* with
+*integrator sib*, twice as many with a spin bath.
 
-At the first timestep of each run, the magnetic field is rebuilt in the
-selected way and compared with the field of the force computation.  If
-a pair style, fix, or long-range solver contributes to the field in a way
-that this fix cannot re-evaluate, the run stops with an error, rather
-than silently integrating a different magnetic energy.  Only the field
-components perpendicular to the spins are compared, since only they act
-on the spin directions.
+At the first timestep of each run, the magnetic field is rebuilt and
+compared with the field of the force computation; this comparison also
+settles which of the two ways is used.  A pair style that adds no
+magnetic field, such as a potential of the lattice alone, is not run
+again.  If a pair style, fix, or long-range solver contributes to the
+field in a way that this fix cannot re-evaluate, the run stops with an
+error, rather than silently integrating a different magnetic energy.
+Only the field components perpendicular to the spins are compared, since
+only they act on the spin directions.  A message in the log file reports
+when the pair style is run as a whole after this comparison.
 
 ----------
 
@@ -189,7 +190,7 @@ implicit steps:
 
   #. largest deviation of the rebuilt field at the start of the run (rad/ps)
   #. largest field component perpendicular to a spin at that time (rad/ps)
-  #. difference between two evaluations of the pair style with *field global* (rad/ps)
+  #. difference between two evaluations of the pair style run as a whole (rad/ps)
   #. average number of field evaluations per timestep in this run
   #. fraction of the implicit steps of this run that ended without convergence
   #. largest final change of a spin direction component in this run
@@ -232,8 +233,8 @@ Related commands
 Default
 """""""
 
-The keyword defaults are integrator = sib, lattice = moving, field =
-auto, maxiter = 10, and tol = 1.0e-12.
+The keyword defaults are integrator = sib, lattice = moving, maxiter =
+10, and tol = 1.0e-12.
 
 ----------
 

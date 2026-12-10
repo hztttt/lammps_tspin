@@ -34,13 +34,12 @@ namespace LAMMPS_NS {
 
 class SpinForce : protected Pointers {
  public:
-  enum { FIELD_AUTO, FIELD_PERSPIN, FIELD_GLOBAL };
   enum { RAW, FULL, LONGITUDINAL };    // the parts of the force returned by magnetic_force()
 
   SpinForce(class LAMMPS *, class Fix *);
 
   void find_contributions();
-  void init_field(int);
+  void init_field();
   void classify();
   int magnitude_energy() const;
 

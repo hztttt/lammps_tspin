@@ -110,15 +110,24 @@ void FixNVESpinGLSD::init()
   if (spinforce->setforce_fix)
     error->all(FLERR, Error::NOLASTLINE, "Fix {} cannot be used with fix setforce/spin", style);
 
-  // moving spin magnitudes need an energy that depends on them
+  // which contributions of the pair styles are full gradients
 
   spinforce->classify();
+  rmin_run = BIG;
+}
+
+/* ----------------------------------------------------------------------
+   moving spin magnitudes need an energy that depends on them; checked once
+   the evaluation of the pair field is settled
+------------------------------------------------------------------------- */
+
+void FixNVESpinGLSD::check_magnitude_energy()
+{
   if ((lambda > 0.0) && !spinforce->magnitude_energy())
     error->all(FLERR, Error::NOLASTLINE,
                "Fix {} with lambda > 0 needs an energy that depends on the spin magnitudes, "
                "such as fix landau/spin",
                style);
-  rmin_run = BIG;
 }
 
 /* ----------------------------------------------------------------------

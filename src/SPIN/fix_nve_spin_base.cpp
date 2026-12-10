@@ -69,7 +69,7 @@ using MathConst::MY_2PI;
 /* ---------------------------------------------------------------------- */
 
 FixNVESpinBase::FixNVESpinBase(LAMMPS *lmp, int narg, char **arg) :
-    Fix(lmp, narg, arg), scheme(SIB), lattice_flag(1), field_mode(SpinForce::FIELD_AUTO),
+    Fix(lmp, narg, arg), scheme(SIB), lattice_flag(1),
     check_parallel(0), field_checked(0), field_check{0.0, 0.0, 0.0}, dtv(0.0),
     dtf(0.0), hbar(0.0), larmor(0), gfactor(2.0), nsteps(0),
     spinforce(nullptr), integrator(nullptr)
@@ -119,19 +119,6 @@ void FixNVESpinBase::parse_args(int iarg, int narg, char **arg)
         lattice_flag = 0;
       else
         lattice_flag = utils::logical(FLERR, value, false, lmp);
-      iarg += 2;
-    } else if (strcmp(arg[iarg], "field") == 0) {
-      if (iarg + 2 > narg)
-        utils::missing_cmd_args(FLERR, std::string("fix ") + style + " field", error);
-      const std::string value = arg[iarg + 1];
-      if (value == "auto")
-        field_mode = SpinForce::FIELD_AUTO;
-      else if (value == "perspin")
-        field_mode = SpinForce::FIELD_PERSPIN;
-      else if (value == "global")
-        field_mode = SpinForce::FIELD_GLOBAL;
-      else
-        error->all(FLERR, iarg + 1, "Unknown fix {} field option: {}", style, value);
       iarg += 2;
     } else if (strcmp(arg[iarg], "maxiter") == 0) {
       if (iarg + 2 > narg)
@@ -227,7 +214,7 @@ void FixNVESpinBase::init()
 
   spinforce->find_contributions();
   init_bath();
-  spinforce->init_field(field_mode);
+  spinforce->init_field();
 
   field_checked = 0;
   nsteps = 0;
@@ -266,10 +253,12 @@ void FixNVESpinBase::reset_dt()
 void FixNVESpinBase::initial_integrate(int /*vflag*/)
 {
   // fm still holds the field of the force computation at the configuration
-  // this step starts from: verify once per run that it can be rebuilt
+  // this step starts from: verify once per run that it can be rebuilt, which
+  // also settles how the pair field is evaluated
 
   if (!field_checked) {
     spinforce->check(groupbit, check_parallel, field_check);
+    check_magnitude_energy();
     field_checked = 1;
   }
 

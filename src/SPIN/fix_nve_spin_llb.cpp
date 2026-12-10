@@ -121,9 +121,18 @@ void FixNVESpinLLB::init()
   if (spinforce->setforce_fix)
     error->all(FLERR, Error::NOLASTLINE, "Fix {} cannot be used with fix setforce/spin", style);
 
-  // moving spin magnitudes need an energy that depends on them
+  // which contributions of the pair styles are full gradients
 
   spinforce->classify();
+}
+
+/* ----------------------------------------------------------------------
+   moving spin magnitudes need an energy that depends on them; checked once
+   the evaluation of the pair field is settled
+------------------------------------------------------------------------- */
+
+void FixNVESpinLLB::check_magnitude_energy()
+{
   if ((alpha_par > 0.0) && !spinforce->magnitude_energy())
     error->all(FLERR, Error::NOLASTLINE,
                "Fix {} with alpha_par > 0 needs an energy that depends on the spin magnitudes, "
