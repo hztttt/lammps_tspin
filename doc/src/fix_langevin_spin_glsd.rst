@@ -59,7 +59,8 @@ Gilbert damping :math:`\alpha` at :math:`\lambda = \alpha R_0^2/\hbar`;
 for example, :math:`\alpha = 0.1` and :math:`R_0 = 2.2` Bohr magnetons
 give :math:`\lambda \approx 735` in metal units.  The dimensionless
 damping :math:`\eta` of the GLSD integrator of GPUMD corresponds to
-:math:`\lambda = g^2\eta/\hbar`.
+:math:`\lambda = g^2\eta/\hbar = 4\eta/\hbar`, with the :math:`g = 2` of
+fix nve/spin/glsd.
 
 ----------
 

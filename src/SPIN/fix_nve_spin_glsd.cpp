@@ -25,11 +25,12 @@
 
    a precession at the rate Gamma, a dissipation with the mobility lambda,
    the same along and across the spin, and an additive noise.  The spins
-   sample exp(-E/kT) d^3S for any Gamma.  Gamma = g/hbar, the Larmor
-   precession of a moment of g Bohr magnetons per hbar of angular momentum,
-   independent of |S|, as in the GLSD integrator of GPUMD.  The mobility lambda, the temperature, and the noise
-   are those of fix langevin/spin/glsd, as fix langevin/spin/llg supplies
-   the damping of fix nve/spin/llg; without it, lambda = 0.
+   sample exp(-E/kT) d^3S for any Gamma.  Gamma = 2/hbar, the Larmor
+   precession of a moment of g = 2 Bohr magnetons per hbar of angular
+   momentum, independent of |S|, as in the GLSD integrator of GPUMD.
+   The mobility lambda, the temperature, and the noise are those of fix
+   langevin/spin/glsd, as fix langevin/spin/llg supplies the damping of
+   fix nve/spin/llg; without it, lambda = 0.
 
    H = hbar fm / |S| is recovered from the magnetic force
    fm = |S|/hbar (-dE/dS), the convention of fix nve/tspin, which SpinForce
@@ -43,8 +44,8 @@
    SpinIntegrator: with integrator sib (the default) the implicit
    midpoint rule, solved by iteration, which keeps |S| exactly for the
    precession alone, with integrator pc the predictor-corrector (Heun)
-   method.  Atoms of zero spin magnitude
-   at the start of a step, such as non-magnetic atoms, are not moved.
+   method.  Atoms of zero spin magnitude at the start of a step, such as
+   non-magnetic atoms, are not moved.
 ------------------------------------------------------------------------- */
 
 #include "fix_nve_spin_glsd.h"
@@ -64,30 +65,18 @@
 using namespace LAMMPS_NS;
 
 static constexpr double BIG = 1.0e300;
+static constexpr double GFACTOR = 2.0;    // g of the Larmor precession, Gamma = g/hbar
 
 /* ---------------------------------------------------------------------- */
 
 FixNVESpinGLSD::FixNVESpinGLSD(LAMMPS *lmp, int narg, char **arg) :
-    FixNVESpinBase(lmp, narg, arg), gfactor(2.0), lambda(0.0), glsd_bath(nullptr),
+    FixNVESpinBase(lmp, narg, arg), lambda(0.0), glsd_bath(nullptr),
     rmin_run(0.0)
 {
   check_parallel = 1;
   size_vector = 7;
 
   parse_args(3, narg, arg);
-}
-
-/* ---------------------------------------------------------------------- */
-
-int FixNVESpinGLSD::parse_extra(int iarg, int narg, char **arg)
-{
-  if (strcmp(arg[iarg], "g") == 0) {
-    if (iarg + 2 > narg) utils::missing_cmd_args(FLERR, "fix nve/spin/glsd g", error);
-    gfactor = utils::numeric(FLERR, arg[iarg + 1], false, lmp);
-    if (gfactor <= 0.0) error->all(FLERR, iarg + 1, "Fix nve/spin/glsd g must be > 0");
-    return 2;
-  }
-  return 0;
 }
 
 /* ---------------------------------------------------------------------- */
@@ -242,13 +231,13 @@ void FixNVESpinGLSD::langevin_cartesian(double dt)
 
 /* ----------------------------------------------------------------------
    dS/dt = omega x S + drift = Gamma H x S + lambda H, with the field
-   H = -dE/dS: the precession vector omega = Gamma H, Gamma = g/hbar,
+   H = -dE/dS: the precession vector omega = Gamma H, Gamma = 2/hbar,
    and the drift lambda H.
 ------------------------------------------------------------------------- */
 
 void FixNVESpinGLSD::glsd_terms(const double *field, double *omega, double *drift) const
 {
-  const double gamma = gfactor / hbar;
+  const double gamma = GFACTOR / hbar;
   for (int d = 0; d < 3; d++) {
     omega[d] = gamma * field[d];
     drift[d] = lambda * field[d];

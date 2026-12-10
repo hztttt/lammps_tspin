@@ -122,10 +122,18 @@ void SpinIntegrator::check_finite(int bad)
 {
   int any = 0;
   MPI_Allreduce(&bad, &any, 1, MPI_INT, MPI_MAX, world);
-  if (any)
-    error->all(FLERR, Error::NOLASTLINE,
-               "Spin integration produced a spin that is not a finite number; reduce the "
-               "timestep or check the magnetic interactions");
+  if (any) stop_nonfinite();
+}
+
+/* ----------------------------------------------------------------------
+   the error of check_finite(), called on all processors
+------------------------------------------------------------------------- */
+
+void SpinIntegrator::stop_nonfinite()
+{
+  error->all(FLERR, Error::NOLASTLINE,
+             "Spin integration produced a spin that is not a finite number; reduce the "
+             "timestep or check the magnetic interactions");
 }
 
 /* ----------------------------------------------------------------------
@@ -211,7 +219,7 @@ void SpinIntegrator::spherical_sib(int igroup, int groupbit, double h, const Ome
 
     double all[2];
     MPI_Allreduce(local, all, 2, MPI_DOUBLE, MPI_MAX, world);
-    check_finite(all[1] > 0.0 ? 1 : 0);
+    if (all[1] > 0.0) stop_nonfinite();    // all[1] is already the global flag
     residual = all[0];
     if ((residual <= tolerance) || stalled(residual, best, nstall)) break;
   }
@@ -411,7 +419,7 @@ void SpinIntegrator::cartesian_sib(int igroup, int groupbit, double h, const Vec
 
     double all[2];
     MPI_Allreduce(local, all, 2, MPI_DOUBLE, MPI_MAX, world);
-    check_finite(all[1] > 0.0 ? 1 : 0);
+    if (all[1] > 0.0) stop_nonfinite();    // all[1] is already the global flag
     residual = all[0];
     if ((residual <= tolerance) || stalled(residual, best, nstall)) break;
   }

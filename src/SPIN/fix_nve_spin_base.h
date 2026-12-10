@@ -69,7 +69,6 @@ class FixNVESpinBase : public Fix {
   class SpinIntegrator *integrator;     // numerical schemes and their diagnostics
 
   void parse_args(int, int, char **);
-  virtual int parse_extra(int, int, char **) { return 0; }
   int parse_scheme(const char *, int);
   virtual void init_bath() = 0;
   // checks that need the final evaluation of the pair field, at the first step of a run

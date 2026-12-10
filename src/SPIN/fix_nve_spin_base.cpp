@@ -134,9 +134,7 @@ void FixNVESpinBase::parse_args(int iarg, int narg, char **arg)
         error->all(FLERR, iarg + 1, "Fix {} tol must be >= 0", style);
       iarg += 2;
     } else {
-      const int nused = parse_extra(iarg, narg, arg);
-      if (nused <= 0) error->all(FLERR, iarg, "Unknown fix {} keyword: {}", style, arg[iarg]);
-      iarg += nused;
+      error->all(FLERR, iarg, "Unknown fix {} keyword: {}", style, arg[iarg]);
     }
   }
 }

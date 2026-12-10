@@ -78,6 +78,7 @@ class SpinIntegrator : protected Pointers {
   void refresh(const Refresh &);
   void record_solve(double);
   void check_finite(int);
+  void stop_nonfinite();
   bool stalled(double, double &, int &) const;
   void start_cartesian(int, int);
   void set_vectors(const std::vector<double> &, int);

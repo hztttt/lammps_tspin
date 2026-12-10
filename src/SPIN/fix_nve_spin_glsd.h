@@ -39,13 +39,11 @@ class FixNVESpinGLSD : public FixNVESpinBase {
   double compute_vector(int) override;
 
  protected:
-  double gfactor;        // g of the Larmor precession, Gamma = g/hbar
   double lambda;         // mobility from fix langevin/spin/glsd, muB^2/(energy*time); 0 without
   class FixLangevinSpinGLSD *glsd_bath;
   double rmin_run;       // smallest spin magnitude after a step in this run, this processor
   std::vector<double> noise_inc;    // random increments of the spin vectors for a step
 
-  int parse_extra(int, int, char **) override;
   void init_bath() override;
   void check_magnitude_energy() override;
   void advance_spins() override;

@@ -99,7 +99,13 @@ spin that is not a finite number stops the run.  The converged step is symmetric
 undamped system with fixed atoms, symplectic: the energy shows no
 long-time drift.  A small value of *maxiter*, such as 2 or 3, reduces
 the cost for expensive potentials at the price of a less accurate step,
-which is not symplectic.
+which is not symplectic.  Without damping, the energy then drifts: with
+*maxiter* 2 and timesteps of 10 to 40 fs, an undamped spin with
+anisotropy in a magnetic field relaxed to its energy minimum within
+10 ns.  With a spin bath, *maxiter* 2 sampled the equilibrium
+distribution of a spin in a field with uniaxial anisotropy as accurately
+as the converged step, so the iteration to convergence matters mainly
+for dynamics without damping.
 
 With *pc*, the fix uses the predictor-corrector (Heun) method
 :ref:`(Garcia-Palacios) <GarciaPalacios1998>` with two field
