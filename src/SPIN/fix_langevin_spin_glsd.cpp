@@ -17,8 +17,8 @@
 
    Spin bath of the generalized Langevin spin dynamics (GLSD) integrator
    fix nve/spin/glsd: the temperature, the mobility lambda of the spin
-   vectors, and the random number seed.  The fix holds parameters only;
-   fix nve/spin/glsd applies the dissipation and draws the noise.
+   vectors, and the random number seed. The bath generates additive noise
+   increments of the Cartesian spin vectors.
 
    With S the spin vector in Bohr magnetons and H = -dE/dS, the bath adds
    lambda H dt + sqrt(2 lambda kB T dt) xi to dS, the same in all three
@@ -31,6 +31,7 @@
 #include "error.h"
 #include "modify.h"
 
+#include <cmath>
 #include <cstring>
 
 using namespace LAMMPS_NS;
@@ -38,7 +39,7 @@ using namespace LAMMPS_NS;
 /* ---------------------------------------------------------------------- */
 
 FixLangevinSpinGLSD::FixLangevinSpinGLSD(LAMMPS *lmp, int narg, char **arg) :
-    Fix(lmp, narg, arg), temp(-1.0), lambda(-1.0), seed(0), noise(1)
+    FixLangevinSpinBase(lmp, narg, arg), lambda(-1.0)
 {
   if (narg < 7) utils::missing_cmd_args(FLERR, "fix langevin/spin/glsd", error);
 
@@ -55,8 +56,6 @@ FixLangevinSpinGLSD::FixLangevinSpinGLSD(LAMMPS *lmp, int narg, char **arg) :
     } else if (strcmp(arg[iarg], "seed") == 0) {
       seed = utils::inumeric(FLERR, arg[iarg + 1], false, lmp);
       if (seed <= 0) error->all(FLERR, iarg + 1, "Fix langevin/spin/glsd seed must be > 0");
-    } else if (strcmp(arg[iarg], "noise") == 0) {
-      noise = utils::logical(FLERR, arg[iarg + 1], false, lmp);
     } else {
       error->all(FLERR, iarg, "Unknown fix langevin/spin/glsd keyword: {}", arg[iarg]);
     }
@@ -65,15 +64,8 @@ FixLangevinSpinGLSD::FixLangevinSpinGLSD(LAMMPS *lmp, int narg, char **arg) :
 
   if ((temp < 0.0) || (lambda < 0.0))
     error->all(FLERR, "Fix langevin/spin/glsd requires the temp and lambda keywords");
-  if ((temp > 0.0) && noise && (seed <= 0))
+  if (has_noise() && (seed <= 0))
     error->all(FLERR, "Fix langevin/spin/glsd requires the seed keyword for thermal noise");
-}
-
-/* ---------------------------------------------------------------------- */
-
-int FixLangevinSpinGLSD::setmask()
-{
-  return 0;
 }
 
 /* ---------------------------------------------------------------------- */
@@ -95,6 +87,18 @@ void *FixLangevinSpinGLSD::extract(const char *str, int &dim)
   if (strcmp(str, "temp") == 0) return &temp;
   if (strcmp(str, "lambda") == 0) return &lambda;
   if (strcmp(str, "seed") == 0) return &seed;
-  if (strcmp(str, "noise") == 0) return &noise;
   return nullptr;
+}
+
+bool FixLangevinSpinGLSD::has_noise() const
+{
+  return (thermal_energy() > 0.0) && (lambda > 0.0);
+}
+
+std::function<double()> FixLangevinSpinGLSD::cartesian_noise(double dt)
+{
+  if (!has_noise()) return {};
+  const double sig = sqrt(2.0 * lambda * thermal_energy() * dt);
+  if (sig <= 0.0) return {};
+  return [this, sig]() { return sig * gaussian(); };
 }

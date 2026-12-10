@@ -37,9 +37,9 @@ class FixNVESpinGLSD : public FixNVESpinBase {
   double compute_vector(int) override;
 
  protected:
-  double pscale;         // factor of the precession term
+  double scale;          // factor of the precession term
   double lambda;         // mobility of the spin vectors, muB^2/(energy*time)
-  double kt;             // kB T of the thermal noise, 0 without it
+  class FixLangevinSpinGLSD *glsd_bath;
   double lambda_user;    // mobility given on this fix, for dynamics without a bath
   int user_lambda;       // 1 if lambda was given on this fix
   double rmin_run;       // smallest spin magnitude after a step in this run, this processor
@@ -48,9 +48,9 @@ class FixNVESpinGLSD : public FixNVESpinBase {
   void init_bath() override;
   void advance_spins() override;
 
-  void glsd_step(double);
-  void glsd_noise(double);
-  void glsd_rate(const double *, double, const double *, double *);
+  void advance_cartesian(double dt);
+  void langevin_cartesian(double dt);
+  void glsd_rate(const double *moment, double smag, const double *field, double *rate);
 };
 
 }    // namespace LAMMPS_NS

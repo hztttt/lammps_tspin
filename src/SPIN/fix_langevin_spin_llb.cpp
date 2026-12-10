@@ -20,9 +20,8 @@
    Spin bath of the Landau-Lifshitz-Bloch integrator fix nve/spin/llb:
    the temperature, the transverse damping of the spin directions, the
    longitudinal damping of the spin magnitudes, and the random number
-   seed.  The fix holds parameters only.  fix nve/spin/llb draws the
-   thermal noise and applies the damping itself, since the noise has to be
-   kept fixed during the iterations of a timestep.
+   seed. The bath generates the transverse random magnetic force and the
+   additive noise of the logarithmic spin magnitude.
 
    The two damping constants are parameters of the atomistic model.  No
    parameter depends on the temperature: the bath samples exp(-E/kT) d^3S
@@ -36,6 +35,7 @@
 #include "error.h"
 #include "modify.h"
 
+#include <cmath>
 #include <cstring>
 
 using namespace LAMMPS_NS;
@@ -43,9 +43,10 @@ using namespace LAMMPS_NS;
 /* ---------------------------------------------------------------------- */
 
 FixLangevinSpinLLB::FixLangevinSpinLLB(LAMMPS *lmp, int narg, char **arg) :
-    Fix(lmp, narg, arg), temp(-1.0), alpha_perp(-1.0), alpha_par(-1.0), seed(0), tnoise(1),
-    lnoise(1)
+    FixLangevinSpinLLG(lmp, narg, arg, false), alpha_par(-1.0), tnoise(1), lnoise(1)
 {
+  alpha = -1.0;
+  seed_offset = 0;
   if (narg < 9) utils::missing_cmd_args(FLERR, "fix langevin/spin/llb", error);
 
   int iarg = 3;
@@ -56,8 +57,8 @@ FixLangevinSpinLLB::FixLangevinSpinLLB(LAMMPS *lmp, int narg, char **arg) :
       temp = utils::numeric(FLERR, arg[iarg + 1], false, lmp);
       if (temp < 0.0) error->all(FLERR, iarg + 1, "Fix langevin/spin/llb temp must be >= 0");
     } else if (strcmp(arg[iarg], "alpha_perp") == 0) {
-      alpha_perp = utils::numeric(FLERR, arg[iarg + 1], false, lmp);
-      if (alpha_perp < 0.0)
+      alpha = utils::numeric(FLERR, arg[iarg + 1], false, lmp);
+      if (alpha < 0.0)
         error->all(FLERR, iarg + 1, "Fix langevin/spin/llb alpha_perp must be >= 0");
     } else if (strcmp(arg[iarg], "alpha_par") == 0) {
       alpha_par = utils::numeric(FLERR, arg[iarg + 1], false, lmp);
@@ -87,18 +88,11 @@ FixLangevinSpinLLB::FixLangevinSpinLLB(LAMMPS *lmp, int narg, char **arg) :
     iarg += 2;
   }
 
-  if ((temp < 0.0) || (alpha_perp < 0.0) || (alpha_par < 0.0))
+  if ((temp < 0.0) || (alpha < 0.0) || (alpha_par < 0.0))
     error->all(FLERR,
                "Fix langevin/spin/llb requires the temp, alpha_perp, and alpha_par keywords");
   if ((temp > 0.0) && (tnoise || lnoise) && (seed <= 0))
     error->all(FLERR, "Fix langevin/spin/llb requires the seed keyword for thermal noise");
-}
-
-/* ---------------------------------------------------------------------- */
-
-int FixLangevinSpinLLB::setmask()
-{
-  return 0;
 }
 
 /* ---------------------------------------------------------------------- */
@@ -117,11 +111,29 @@ void FixLangevinSpinLLB::init()
 void *FixLangevinSpinLLB::extract(const char *str, int &dim)
 {
   dim = 0;
-  if (strcmp(str, "temp") == 0) return &temp;
-  if (strcmp(str, "alpha_perp") == 0) return &alpha_perp;
+  if (strcmp(str, "alpha_perp") == 0) return &alpha;
   if (strcmp(str, "alpha_par") == 0) return &alpha_par;
-  if (strcmp(str, "seed") == 0) return &seed;
   if (strcmp(str, "tnoise") == 0) return &tnoise;
   if (strcmp(str, "lnoise") == 0) return &lnoise;
-  return nullptr;
+  return FixLangevinSpinLLG::extract(str, dim);
+}
+
+void FixLangevinSpinLLB::reset_transverse_noise(double hbar, double dt)
+{
+  const double kt = thermal_energy();
+  transverse_sigma = (tnoise && (kt > 0.0) && (alpha > 0.0)) ?
+      sqrt(2.0 * alpha * kt / (hbar * dt)) : 0.0;
+}
+
+double FixLangevinSpinLLB::longitudinal_thermal_energy() const
+{
+  const double kt = thermal_energy();
+  return (lnoise && (kt > 0.0) && (alpha_par > 0.0)) ? kt : 0.0;
+}
+
+std::function<double()> FixLangevinSpinLLB::longitudinal_noise(double hbar, double dt)
+{
+  const double sigma = sqrt(2.0 * alpha_par * longitudinal_thermal_energy() * dt / hbar);
+  if (sigma <= 0.0) return {};
+  return [this, sigma]() { return sigma * gaussian(); };
 }

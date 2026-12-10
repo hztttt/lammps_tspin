@@ -25,23 +25,25 @@ FixStyle(langevin/spin/glsd,FixLangevinSpinGLSD);
 #ifndef LMP_FIX_LANGEVIN_SPIN_GLSD_H
 #define LMP_FIX_LANGEVIN_SPIN_GLSD_H
 
-#include "fix.h"
+#include "fix_langevin_spin_base.h"
+
+#include <functional>
 
 namespace LAMMPS_NS {
 
-class FixLangevinSpinGLSD : public Fix {
+class FixLangevinSpinGLSD : public FixLangevinSpinBase {
  public:
   FixLangevinSpinGLSD(class LAMMPS *, int, char **);
 
-  int setmask() override;
   void init() override;
   void *extract(const char *, int &) override;
 
+  double mobility() const { return lambda; }
+  bool has_noise() const;
+  std::function<double()> cartesian_noise(double dt);
+
  protected:
-  double temp;      // temperature of the bath
   double lambda;    // mobility of the spin vectors, muB^2/(energy*time)
-  int seed;
-  int noise;    // 1 if the thermal noise is applied
 };
 
 }    // namespace LAMMPS_NS

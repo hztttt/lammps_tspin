@@ -43,21 +43,20 @@ class FixNVESpinLLG : public FixNVESpinBase {
 
   int bathbit;     // group bit of the bath, 0 if there is none
   double alpha;    // transverse (Gilbert) damping
-  double temp;     // temperature of the bath
-  double sigma;    // standard deviation of the thermal field components, timestep dtv
-  std::vector<double> noise;    // thermal field of the random rotation
+  class FixLangevinSpinLLG *transverse_bath;
+  std::vector<double> fm_rand;    // random magnetic force for the transverse step
 
   void init_bath() override;
   void advance_spins() override;
 
-  void transverse(double);
-  void thermal_rotation(double);
-  void draw_noise(std::vector<double> &, int, double);
+  void advance_transverse(double dt);
+  void langevin_transverse(double dt);
   double damping(int) const;
   virtual double precession_scale(int) const { return 1.0; }
-  void transverse_omega(int, const double *, const double *, double *);
+  void transverse_omega(int i, const double *sp, const double *fm, double *omega);
 
-  static void llg_omega(const double *, const double *, double, double, double *);
+  static void llg_omega(const double *sp, const double *fm, double alpha, double scale,
+                        double *omega);
 };
 
 }    // namespace LAMMPS_NS

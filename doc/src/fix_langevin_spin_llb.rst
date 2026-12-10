@@ -47,9 +47,10 @@ Define the spin bath of the Landau-Lifshitz-Bloch integrator :doc:`fix
 nve/spin/llb <fix_nve_spin_llb>`: the temperature, the transverse damping
 :math:`\alpha_\perp` of the spin directions, the longitudinal damping
 :math:`\alpha_\parallel` of the spin magnitudes, and the random number
-seed.  This fix only holds these parameters; fix nve/spin/llb applies the
-damping and draws the thermal noise within the stages of its timestep.
-See that page for the equations of motion.
+seed. This fix generates the transverse random magnetic force and the
+additive increment of the logarithmic spin magnitude. The integrator
+applies damping and advances the stochastic substeps. See its page for
+the equations of motion.
 
 The two damping constants are parameters of the model and do not depend
 on the temperature.  :math:`\alpha_\perp` has the same meaning as the

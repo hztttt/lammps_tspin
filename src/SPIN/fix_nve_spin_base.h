@@ -21,15 +21,18 @@
 
 #include "fix.h"
 
+#include <memory>
 #include <vector>
 
 namespace LAMMPS_NS {
+
+struct LangevinSpinRandomState;
 
 /* ----------------------------------------------------------------------
    common base of the synchronous spin integrators fix nve/spin/llg,
    nve/spin/llb, and nve/spin/glsd: the integration of the atom positions
    around the spin step, the common keywords (incl. the numerical scheme,
-   keyword integrator), the random numbers and their restart, and the
+   keyword integrator), bath restart routing, and the
    diagnostics.  The derived classes define the equation of motion of the
    spins and their bath.
 ------------------------------------------------------------------------- */
@@ -66,13 +69,6 @@ class FixNVESpinBase : public Fix {
   int larmor;          // 1: precession at g/hbar times the field, independent of |S|
   double gfactor;      // g of the Larmor precession
 
-  // random numbers of the bath
-
-  int seed_offset;    // added to the seed of the bath for the random numbers
-  int random_seed;    // seed the random number generator was created with
-  class RanMars *random;
-  std::vector<double> restart_state;    // random number states read from a restart file
-
   bigint nsteps;    // timesteps in this run
 
   class SpinForce *spinforce;           // magnetic force at the configurations of a step
@@ -83,7 +79,8 @@ class FixNVESpinBase : public Fix {
   int parse_scheme(const char *, int);
   int parse_precession(int, int, char **);
   virtual void init_bath() = 0;
-  void create_random(int);
+  void bind_bath(class FixLangevinSpinBase *, bool noise_enabled);
+  class FixLangevinSpinBase *current_bath() const;
 
   // advance the spins of the group by one timestep
 
@@ -93,6 +90,12 @@ class FixNVESpinBase : public Fix {
 
   void nve_v();
   void nve_x();
+
+ private:
+  std::string bath_id;
+  // Keep the stream available if the bath fix is replaced between runs.
+  std::shared_ptr<LangevinSpinRandomState> bath_stream;
+  std::vector<double> restart_state;    // cached until the bath is bound at run initialization
 };
 
 }    // namespace LAMMPS_NS

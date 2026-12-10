@@ -13,7 +13,7 @@ magnetic field of the same configuration:
 
   in.spin.pc    integrator pc, the predictor-corrector method, with a spin
                 bath at 300 K.  The transverse damping, temperature and
-                random seed come from fix langevin/spin; the lattice is not
+                random seed come from fix langevin/spin/llg; the lattice is not
                 thermostatted.
 
 Both inputs require the SPIN and MANYBODY packages and use the Co potential

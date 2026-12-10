@@ -25,23 +25,27 @@ FixStyle(langevin/spin/llb,FixLangevinSpinLLB);
 #ifndef LMP_FIX_LANGEVIN_SPIN_LLB_H
 #define LMP_FIX_LANGEVIN_SPIN_LLB_H
 
-#include "fix.h"
+#include "fix_langevin_spin_llg.h"
+
+#include <functional>
 
 namespace LAMMPS_NS {
 
-class FixLangevinSpinLLB : public Fix {
+class FixLangevinSpinLLB : public FixLangevinSpinLLG {
  public:
   FixLangevinSpinLLB(class LAMMPS *, int, char **);
 
-  int setmask() override;
   void init() override;
   void *extract(const char *, int &) override;
 
+  double longitudinal_damping() const { return alpha_par; }
+  double longitudinal_thermal_energy() const;
+  void reset_transverse_noise(double hbar, double dt) override;
+  // increment of u = ln |S| by the thermal noise over time dt
+  std::function<double()> longitudinal_noise(double hbar, double dt);
+
  protected:
-  double temp;          // temperature of the bath
-  double alpha_perp;    // transverse (Gilbert) damping
   double alpha_par;     // longitudinal damping
-  int seed;
   int tnoise, lnoise;    // 1 if the transverse / longitudinal thermal noise is applied
 };
 

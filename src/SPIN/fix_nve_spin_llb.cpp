@@ -64,13 +64,11 @@
 
 #include "atom.h"
 #include "error.h"
-#include "force.h"
+#include "fix_langevin_spin_llb.h"
 #include "modify.h"
-#include "random_mars.h"
 #include "spin_force.h"
 #include "spin_integrator.h"
 
-#include <cmath>
 #include <cstring>
 
 using namespace LAMMPS_NS;
@@ -78,12 +76,9 @@ using namespace LAMMPS_NS;
 /* ---------------------------------------------------------------------- */
 
 FixNVESpinLLB::FixNVESpinLLB(LAMMPS *lmp, int narg, char **arg) :
-    FixNVESpinLLG(lmp, narg, arg, 0), alpha_par(0.0), kt_long(0.0), user_alpha_perp(0),
+    FixNVESpinLLG(lmp, narg, arg, 0), alpha_par(0.0), llb_bath(nullptr), kt_long(0.0), user_alpha_perp(0),
     user_alpha_par(0), alpha_perp_user(0.0), alpha_par_user(0.0)
 {
-  // the random numbers of the bath are drawn here only, so no offset is needed
-
-  seed_offset = 0;
   check_parallel = 1;
 
   parse_args(3, narg, arg);
@@ -144,7 +139,8 @@ void FixNVESpinLLB::init()
 void FixNVESpinLLB::init_bath()
 {
   bathbit = 0;
-  alpha = alpha_par = temp = sigma = kt_long = 0.0;
+  alpha = alpha_par = kt_long = 0.0;
+  transverse_bath = llb_bath = nullptr;
 
   for (const auto &ifix : modify->get_fix_list())
     if (utils::strmatch(ifix->style, "^langevin/spin") && strcmp(ifix->style, "langevin/spin/llb"))
@@ -161,6 +157,7 @@ void FixNVESpinLLB::init_bath()
     alpha = alpha_perp_user;
     alpha_par = alpha_par_user;
     bathbit = groupbit;
+    bind_bath(nullptr, false);
     return;
   }
 
@@ -173,28 +170,16 @@ void FixNVESpinLLB::init_bath()
     error->all(FLERR, Error::NOLASTLINE,
                "Fix nve/spin/llb and fix langevin/spin/llb must use the same group");
 
-  int dim = 0;
-  auto *palpha_perp = (double *) bath->extract("alpha_perp", dim);
-  auto *palpha_par = (double *) bath->extract("alpha_par", dim);
-  auto *ptemp = (double *) bath->extract("temp", dim);
-  auto *pseed = (int *) bath->extract("seed", dim);
-  auto *ptnoise = (int *) bath->extract("tnoise", dim);
-  auto *plnoise = (int *) bath->extract("lnoise", dim);
-  if (!palpha_perp || !palpha_par || !ptemp || !pseed || !ptnoise || !plnoise)
-    error->all(FLERR, Error::NOLASTLINE, "Fix nve/spin/llb cannot access the parameters of fix {}",
-               bath->style);
-
+  llb_bath = dynamic_cast<FixLangevinSpinLLB *>(bath);
+  if (!llb_bath)
+    error->all(FLERR, Error::NOLASTLINE, "Fix {} cannot use spin bath {}", style, bath->id);
+  transverse_bath = llb_bath;
   bathbit = groupbit;
-  alpha = *palpha_perp;
-  alpha_par = *palpha_par;
-  temp = *ptemp;
-
-  const double kt = force->boltz * temp;
-  const bool use_tnoise = *ptnoise && (kt > 0.0) && (alpha > 0.0);
-  const bool use_lnoise = *plnoise && (kt > 0.0) && (alpha_par > 0.0);
-  if (use_tnoise) sigma = sqrt(2.0 * alpha * kt / (hbar * dtv));
-  if (use_lnoise) kt_long = kt;
-  if (use_tnoise || use_lnoise) create_random(*pseed);
+  alpha = llb_bath->transverse_damping();
+  alpha_par = llb_bath->longitudinal_damping();
+  llb_bath->reset_transverse_noise(hbar, dtv);
+  kt_long = llb_bath->longitudinal_thermal_energy();
+  bind_bath(llb_bath, llb_bath->has_transverse_noise() || (kt_long > 0.0));
 }
 
 /* ----------------------------------------------------------------------
@@ -205,41 +190,41 @@ void FixNVESpinLLB::init_bath()
 
 void FixNVESpinLLB::advance_spins()
 {
-  const int tnoise = (sigma > 0.0) ? 1 : 0;
+  const bool tnoise = transverse_bath && transverse_bath->has_transverse_noise();
   const int lnoise_on = ((kt_long > 0.0) && (alpha_par > 0.0)) ? 1 : 0;
 
   if (tnoise || lnoise_on) {
-    longitudinal(0.5 * dtv);
-    transverse(0.5 * dtv);
-    if (tnoise) thermal_rotation(dtv);
-    if (lnoise_on) longitudinal_noise(dtv);
-    transverse(0.5 * dtv);
-    longitudinal(0.5 * dtv);
+    advance_longitudinal(0.5 * dtv);
+    advance_transverse(0.5 * dtv);
+    if (tnoise) langevin_transverse(dtv);
+    if (lnoise_on) langevin_longitudinal(dtv);
+    advance_transverse(0.5 * dtv);
+    advance_longitudinal(0.5 * dtv);
   } else {
-    longitudinal(0.5 * dtv);
-    transverse(dtv);
-    longitudinal(0.5 * dtv);
+    advance_longitudinal(0.5 * dtv);
+    advance_transverse(dtv);
+    advance_longitudinal(0.5 * dtv);
   }
 }
 
 /* ----------------------------------------------------------------------
-   du/dt of local atom i, u = ln |S|, without the noise, with R L = s.fm
+   du/dt of local atom i, u = ln |S|, without the noise, with R L = sp . fm
 ------------------------------------------------------------------------- */
 
 double FixNVESpinLLB::longitudinal_rate(int i)
 {
-  double fmi[3];
-  spinforce->magnetic_force(i, fmi, SpinForce::LONGITUDINAL);
-  const double *s = atom->sp[i];
-  const double rl = fmi[0] * s[0] + fmi[1] * s[1] + fmi[2] * s[2];
+  double fm[3];
+  spinforce->magnetic_force(i, fm, SpinForce::LONGITUDINAL);
+  const double *sp = atom->sp[i];
+  const double rl = fm[0] * sp[0] + fm[1] * sp[1] + fm[2] * sp[2];
   return alpha_par * (rl + 3.0 * kt_long / hbar);
 }
 
 /* ----------------------------------------------------------------------
-   u = ln |S| over time h without the noise, with the scheme of the fix
+   u = ln |S| over time dt without the noise, with the scheme of the fix
 ------------------------------------------------------------------------- */
 
-void FixNVESpinLLB::longitudinal(double h)
+void FixNVESpinLLB::advance_longitudinal(double dt)
 {
   if (alpha_par <= 0.0) return;
 
@@ -247,23 +232,20 @@ void FixNVESpinLLB::longitudinal(double h)
   auto refresh = [this]() { spinforce->refresh(SpinForce::LONGITUDINAL); };
 
   if (scheme == SIB)
-    integrator->magnitude_sib(igroup, groupbit, h, rate, refresh);
+    integrator->magnitude_sib(igroup, groupbit, dt, rate, refresh);
   else
-    integrator->magnitude_pc(igroup, groupbit, h, rate, refresh);
+    integrator->magnitude_pc(igroup, groupbit, dt, rate, refresh);
 }
 
 /* ----------------------------------------------------------------------
-   thermal noise of u = ln |S| alone over time h, which is additive and
-   integrated exactly: u += sqrt(2 alpha_par kT h / hbar) xi
+   Stochastic contribution of the Langevin spin bath over time dt.
+   The additive noise in u = ln |S| is integrated exactly:
+   u += sqrt(2 alpha_par kT dt / hbar) xi
 ------------------------------------------------------------------------- */
 
-void FixNVESpinLLB::longitudinal_noise(double h)
+void FixNVESpinLLB::langevin_longitudinal(double dt)
 {
-  const double sigma_long = sqrt(2.0 * alpha_par * kt_long * h / hbar);
-  SpinIntegrator::Noise noise_of;
-  if (random && (sigma_long > 0.0))
-    noise_of = [this, sigma_long]() { return sigma_long * random->gaussian(); };
-  integrator->magnitude_noise(igroup, groupbit, noise_of);
+  integrator->magnitude_noise(igroup, groupbit, llb_bath->longitudinal_noise(hbar, dt));
 }
 
 /* ----------------------------------------------------------------------

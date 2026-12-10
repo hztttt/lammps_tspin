@@ -22,11 +22,9 @@
 
        ds/dt = omega x s,   omega = [H - alpha (H x s)] / (1 + alpha^2),
 
-   with H the precession field held in fm (rad/time) plus, at finite
-   temperature, a thermal field.  The damping alpha and the temperature are
-   those of fix langevin/spin, which only holds these parameters here.  The
-   numerical schemes (keyword integrator) are the spherical steps of
-   SpinIntegrator:
+   with H in rad/time. The Langevin bath supplies the Gilbert damping and
+   the random magnetic force. SpinIntegrator provides the deterministic
+   spherical steps (keyword integrator):
      sib  spherical midpoint rule (McLachlan et al., Phys. Rev. E 89,
           061301 (2014)), solved by iterated Cayley rotations about the
           precession vector of the normalized midpoint, which keep every
@@ -55,10 +53,9 @@
 
 #include "atom.h"
 #include "error.h"
+#include "fix_langevin_spin_llg.h"
 #include "fix_setforce_spin.h"
-#include "force.h"
 #include "modify.h"
-#include "random_mars.h"
 #include "spin_force.h"
 #include "spin_integrator.h"
 
@@ -66,10 +63,6 @@
 #include <cmath>
 
 using namespace LAMMPS_NS;
-
-// offset added to the seed of fix langevin/spin, so that the thermal field of
-// the integrator does not repeat the random numbers of the bath itself
-static constexpr int SEED_OFFSET = 571;
 
 /* ---------------------------------------------------------------------- */
 
@@ -83,9 +76,8 @@ FixNVESpinLLG::FixNVESpinLLG(LAMMPS *lmp, int narg, char **arg) : FixNVESpinLLG(
 ------------------------------------------------------------------------- */
 
 FixNVESpinLLG::FixNVESpinLLG(LAMMPS *lmp, int narg, char **arg, int parse) :
-    FixNVESpinBase(lmp, narg, arg), bathbit(0), alpha(0.0), temp(0.0), sigma(0.0)
+    FixNVESpinBase(lmp, narg, arg), bathbit(0), alpha(0.0), transverse_bath(nullptr)
 {
-  seed_offset = SEED_OFFSET;
   if (parse) parse_args(3, narg, arg);
 }
 
@@ -94,7 +86,8 @@ FixNVESpinLLG::FixNVESpinLLG(LAMMPS *lmp, int narg, char **arg, int parse) :
 void FixNVESpinLLG::reset_dt()
 {
   FixNVESpinBase::reset_dt();
-  if (sigma > 0.0) sigma = sqrt(2.0 * alpha * force->boltz * temp / (hbar * dtv));
+  auto *bath = dynamic_cast<FixLangevinSpinLLG *>(current_bath());
+  if (bath && bath->has_transverse_noise()) bath->reset_transverse_noise(hbar, dtv);
 }
 
 /* ----------------------------------------------------------------------
@@ -104,33 +97,28 @@ void FixNVESpinLLG::reset_dt()
 void FixNVESpinLLG::init_bath()
 {
   bathbit = 0;
-  alpha = temp = sigma = 0.0;
+  alpha = 0.0;
+  transverse_bath = nullptr;
 
-  for (const auto &ifix : modify->get_fix_by_style("^langevin/spin/"))
-    error->all(FLERR, Error::NOLASTLINE, "Fix {} cannot be combined with fix {}", style,
-               ifix->style);
-
-  const auto baths = modify->get_fix_by_style("^langevin/spin$");
-  if (baths.size() > 1)
-    error->all(FLERR, Error::NOLASTLINE, "Fix {} supports only one fix langevin/spin", style);
-  if (baths.empty()) return;
-
-  Fix *bath = baths.front();
-  int dim = 0;
-  auto *palpha = (double *) bath->extract("alpha", dim);
-  auto *ptemp = (double *) bath->extract("temp", dim);
-  auto *pseed = (int *) bath->extract("seed", dim);
-  if (!palpha || !ptemp || !pseed)
-    error->all(FLERR, Error::NOLASTLINE, "Fix {} cannot access the parameters of fix {}", style,
-               bath->style);
-
-  bathbit = bath->groupbit;
-  alpha = *palpha;
-  temp = *ptemp;
-  if ((alpha > 0.0) && (temp > 0.0)) {
-    sigma = sqrt(2.0 * alpha * force->boltz * temp / (hbar * dtv));
-    create_random(*pseed);
+  for (auto *fix : modify->get_fix_by_style("^langevin/spin")) {
+    const std::string bath_style = fix->style;
+    if (bath_style != "langevin/spin" && bath_style != "langevin/spin/llg")
+      error->all(FLERR, Error::NOLASTLINE, "Fix {} cannot be combined with fix {}", style,
+                 fix->style);
+    if (transverse_bath)
+      error->all(FLERR, Error::NOLASTLINE,
+                 "Fix {} supports only one fix langevin/spin or langevin/spin/llg", style);
+    transverse_bath = dynamic_cast<FixLangevinSpinLLG *>(fix);
+    if (!transverse_bath)
+      error->all(FLERR, Error::NOLASTLINE, "Fix {} cannot use spin bath {}", style, fix->id);
   }
+
+  if (transverse_bath) {
+    bathbit = transverse_bath->groupbit;
+    alpha = transverse_bath->transverse_damping();
+    transverse_bath->reset_transverse_noise(hbar, dtv);
+  }
+  bind_bath(transverse_bath, transverse_bath && transverse_bath->has_transverse_noise());
 }
 
 /* ----------------------------------------------------------------------
@@ -141,44 +129,45 @@ void FixNVESpinLLG::init_bath()
 
 void FixNVESpinLLG::advance_spins()
 {
-  if (sigma > 0.0) {
-    transverse(0.5 * dtv);
-    thermal_rotation(dtv);
-    transverse(0.5 * dtv);
+  if (transverse_bath && transverse_bath->has_transverse_noise()) {
+    advance_transverse(0.5 * dtv);
+    langevin_transverse(dtv);
+    advance_transverse(0.5 * dtv);
   } else {
-    transverse(dtv);
+    advance_transverse(dtv);
   }
 }
 
 /* ----------------------------------------------------------------------
-   damped precession of the spin directions over time h, without thermal
+   damped precession of the spin directions over time dt, without thermal
    field, with the scheme of the fix
 ------------------------------------------------------------------------- */
 
-void FixNVESpinLLG::transverse(double h)
+void FixNVESpinLLG::advance_transverse(double dt)
 {
-  auto omega = [this](int i, const double *s, double *w) {
-    double fmi[3];
-    spinforce->magnetic_force(i, fmi, SpinForce::RAW);
-    transverse_omega(i, s, fmi, w);
+  auto omega_of = [this](int i, const double *sp, double *omega) {
+    double fm[3];
+    spinforce->magnetic_force(i, fm, SpinForce::RAW);
+    transverse_omega(i, sp, fm, omega);
   };
   auto refresh = [this]() { spinforce->refresh(SpinForce::RAW); };
 
   if (scheme == SIB)
-    integrator->spherical_sib(igroup, groupbit, h, omega, refresh);
+    integrator->spherical_sib(igroup, groupbit, dt, omega_of, refresh);
   else
-    integrator->spherical_pc(igroup, groupbit, h, omega, refresh);
+    integrator->spherical_pc(igroup, groupbit, dt, omega_of, refresh);
 }
 
 /* ----------------------------------------------------------------------
-   thermal part of the equation of motion over time h: every spin of the
-   bath is rotated about an axis perpendicular to it, by the tangent vector
-   v = h (omega x s) of the precession vector omega that the thermal field
-   eta of a step h alone would give.  Each component of v perpendicular to
-   s is Gaussian with variance 2 D h, D = alpha kB T / ((1 + alpha^2) hbar),
+   Stochastic contribution of the Langevin spin bath over time dt.
+   Each spin in the bath is rotated about an axis perpendicular to it
+   by the tangent vector
+   v = dt (omega x s) of the precession vector omega that the thermal field
+   eta of a step dt alone would give.  Each component of v perpendicular to
+   s is Gaussian with variance 2 D dt, D = alpha kB T / ((1 + alpha^2) hbar),
    and the rotation by the angle |v| (a geodesic step on the sphere) is
-   rotational diffusion with the diffusion constant D (1 + D h / 3) to
-   second order; v is therefore scaled by sqrt(1 - D h / 3).
+   rotational diffusion with the diffusion constant D (1 + D dt / 3) to
+   second order; v is therefore scaled by sqrt(1 - D dt / 3).
 
    Components of the precession vector set by fix setforce/spin receive no
    thermal contribution: the difference of the vectors that fix
@@ -186,21 +175,20 @@ void FixNVESpinLLG::transverse(double h)
    vector with these components removed.
 ------------------------------------------------------------------------- */
 
-void FixNVESpinLLG::thermal_rotation(double h)
+void FixNVESpinLLG::langevin_transverse(double dt)
 {
   double **sp = atom->sp;
   int *mask = atom->mask;
   int nlocal = atom->nlocal;
   if (igroup == atom->firstgroup) nlocal = atom->nfirst;
 
-  const double sig = sigma * sqrt(dtv / h);
-  draw_noise(noise, 3, sig);
+  const double sigma = transverse_bath->transverse_noise(groupbit, dt, dtv, fm_rand);
 
   for (int i = 0; i < nlocal; i++) {
     if (!(mask[i] & groupbit) || !(mask[i] & bathbit)) continue;
-    const double a = damping(i);
+    const double alpha_i = damping(i);
     double omega[3];
-    llg_omega(sp[i], &noise[3 * i], a, 1.0, omega);
+    llg_omega(sp[i], &fm_rand[3 * i], alpha_i, 1.0, omega);
     if (spinforce->setforce_fix) {
       double zero[3] = {0.0, 0.0, 0.0};
       spinforce->setforce_fix->single_setforce_spin(i, omega);
@@ -208,13 +196,13 @@ void FixNVESpinLLG::thermal_rotation(double h)
       for (int d = 0; d < 3; d++) omega[d] -= zero[d];
     }
 
-    // D h of this spin, from the variance of the tangent vector
+    // D dt of this spin, from the variance of the tangent vector
 
-    const double dh = 0.5 * sig * sig * h * h / (1.0 + a * a);
-    const double scale = h * sqrt(std::max(0.0, 1.0 - dh / 3.0));
-    const double v[3] = {scale * (omega[1] * sp[i][2] - omega[2] * sp[i][1]),
-                         scale * (omega[2] * sp[i][0] - omega[0] * sp[i][2]),
-                         scale * (omega[0] * sp[i][1] - omega[1] * sp[i][0])};
+    const double diffusion_dt = 0.5 * sigma * sigma * dt * dt / (1.0 + alpha_i * alpha_i);
+    const double rotation_scale = dt * sqrt(std::max(0.0, 1.0 - diffusion_dt / 3.0));
+    const double v[3] = {rotation_scale * (omega[1] * sp[i][2] - omega[2] * sp[i][1]),
+                         rotation_scale * (omega[2] * sp[i][0] - omega[0] * sp[i][2]),
+                         rotation_scale * (omega[0] * sp[i][1] - omega[1] * sp[i][0])};
     const double theta = sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
     if (theta <= 0.0) continue;
     const double c = cos(theta);
@@ -228,25 +216,6 @@ void FixNVESpinLLG::thermal_rotation(double h)
   }
 }
 
-/* ----------------------------------------------------------------------
-   ncomp random numbers of standard deviation sig for each local atom of
-   the group in the bath
-------------------------------------------------------------------------- */
-
-void FixNVESpinLLG::draw_noise(std::vector<double> &out, int ncomp, double sig)
-{
-  int *mask = atom->mask;
-  const int nlocal = atom->nlocal;
-
-  out.assign((size_t) ncomp * nlocal, 0.0);
-  if (!random || (sig <= 0.0)) return;
-
-  for (int i = 0; i < nlocal; i++) {
-    if (!(mask[i] & groupbit) || !(mask[i] & bathbit)) continue;
-    for (int k = 0; k < ncomp; k++) out[(size_t) ncomp * i + k] = sig * random->gaussian();
-  }
-}
-
 /* ---------------------------------------------------------------------- */
 
 double FixNVESpinLLG::damping(int i) const
@@ -255,33 +224,33 @@ double FixNVESpinLLG::damping(int i) const
 }
 
 /* ----------------------------------------------------------------------
-   Landau-Lifshitz-Gilbert precession vector of spin s in field h, with the
-   precession term scaled by c
-     omega = [c h - a (h x s)] / (1 + a^2)
+   Landau-Lifshitz-Gilbert angular velocity for the unit spin direction sp
+   and a magnetic force fm in rad/time:
+     d(sp)/dt = omega x sp
+     omega = [scale fm - alpha (fm x sp)] / (1 + alpha^2)
 ------------------------------------------------------------------------- */
 
-void FixNVESpinLLG::llg_omega(const double *s, const double *h, double a, double c,
+void FixNVESpinLLG::llg_omega(const double *sp, const double *fm, double alpha, double scale,
                               double *omega)
 {
-  const double hxs[3] = {h[1] * s[2] - h[2] * s[1], h[2] * s[0] - h[0] * s[2],
-                         h[0] * s[1] - h[1] * s[0]};
-  const double pref = 1.0 / (1.0 + a * a);
-  omega[0] = (c * h[0] - a * hxs[0]) * pref;
-  omega[1] = (c * h[1] - a * hxs[1]) * pref;
-  omega[2] = (c * h[2] - a * hxs[2]) * pref;
+  const double fmxsp[3] = {fm[1] * sp[2] - fm[2] * sp[1], fm[2] * sp[0] - fm[0] * sp[2],
+                           fm[0] * sp[1] - fm[1] * sp[0]};
+  const double pref = 1.0 / (1.0 + alpha * alpha);
+  omega[0] = (scale * fm[0] - alpha * fmxsp[0]) * pref;
+  omega[1] = (scale * fm[1] - alpha * fmxsp[1]) * pref;
+  omega[2] = (scale * fm[2] - alpha * fmxsp[2]) * pref;
 }
 
 /* ----------------------------------------------------------------------
-   precession vector of local atom i with spin s in field h, including the
-   damping of the bath; fix setforce/spin is applied to it last, after the
-   damping, as fix nve/spin does, so that a spin whose precession vector is
-   set to zero does not move at all.  The precession
-   term alone is scaled by precession_scale(i), 1 except for the Larmor
-   precession of fix nve/spin/llb.
+   precession vector of local atom i with spin direction sp and magnetic
+   force fm.  Apply fix setforce/spin after adding bath damping, as fix
+   nve/spin does, so setting the vector to zero freezes the spin direction.
+   The precession term alone is scaled by precession_scale(i), which is
+   1 except for the Larmor precession of fix nve/spin/llb.
 ------------------------------------------------------------------------- */
 
-void FixNVESpinLLG::transverse_omega(int i, const double *s, const double *h, double *omega)
+void FixNVESpinLLG::transverse_omega(int i, const double *sp, const double *fm, double *omega)
 {
-  llg_omega(s, h, damping(i), precession_scale(i), omega);
+  llg_omega(sp, fm, damping(i), precession_scale(i), omega);
   if (spinforce->setforce_fix) spinforce->setforce_fix->single_setforce_spin(i, omega);
 }

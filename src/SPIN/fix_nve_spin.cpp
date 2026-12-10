@@ -237,7 +237,7 @@ void FixNVESpin::init()
 
   // set ptrs for fix langevin/spin styles
 
-  auto langfixes = modify->get_fix_by_style("^langevin/spin");
+  auto langfixes = modify->get_fix_by_style("^langevin/spin$");
   nlangspin = (int) langfixes.size();
   if (nlangspin > 0) {
     maglangevin_flag = 1;

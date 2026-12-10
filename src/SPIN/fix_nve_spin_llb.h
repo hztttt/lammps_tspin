@@ -37,6 +37,7 @@ class FixNVESpinLLB : public FixNVESpinLLG {
 
  protected:
   double alpha_par;       // longitudinal damping
+  class FixLangevinSpinLLB *llb_bath;
   double kt_long;         // kB T of the longitudinal noise, 0 without it
   int user_alpha_perp;    // 1 if alpha_perp was given on this fix
   int user_alpha_par;     // 1 if alpha_par was given on this fix
@@ -47,9 +48,9 @@ class FixNVESpinLLB : public FixNVESpinLLG {
   void advance_spins() override;
   double precession_scale(int) const override;
 
-  double longitudinal_rate(int);
-  void longitudinal(double);
-  void longitudinal_noise(double);
+  double longitudinal_rate(int i);
+  void advance_longitudinal(double dt);
+  void langevin_longitudinal(double dt);
 };
 
 }    // namespace LAMMPS_NS

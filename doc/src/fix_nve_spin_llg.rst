@@ -41,7 +41,7 @@ Examples
    fix 1 all nve/spin/llg lattice frozen maxiter 4 field global
 
    fix 1 all precession/spin zeeman 1.0 0.0 0.0 1.0
-   fix 2 all langevin/spin 300.0 0.1 48279
+   fix 2 all langevin/spin/llg 300.0 0.1 48279
    fix 3 all nve/spin/llg lattice moving integrator pc
 
 Description
@@ -115,12 +115,13 @@ half of the velocity update.  This splitting is symmetric in time, so the
 error of the energy exchanged between spins and lattice is of second
 order in the timestep, as for :doc:`fix nve/spin <fix_nve_spin>`.
 
-To add damping and a thermal field, define :doc:`fix langevin/spin
-<fix_langevin_spin>` after any :doc:`fix precession/spin
-<fix_precession_spin>`: this fix takes the transverse damping, the
-temperature, and the random number seed from it.  Only spins in the
-groups of both fixes are damped and thermostatted.  Without fix
-langevin/spin, the spins precess without damping.
+.. versionchanged:: TBD
+
+To add damping and thermal noise, use :doc:`fix langevin/spin/llg
+<fix_langevin_spin_llg>`. Existing inputs using :doc:`fix langevin/spin
+<fix_langevin_spin>` are also supported. With either bath, only spins in
+both fix groups are damped and thermostatted. Without a bath, the spins
+precess without damping.
 
 The thermal field alone makes each spin direction diffuse on the unit
 sphere, independently of the other spins and of the energy, with the
@@ -206,7 +207,7 @@ This fix requires :doc:`atom_style spin <atom_style>`.  It cannot be
 used with :doc:`run_style respa <run_style>`, with another spin
 integrator such as :doc:`fix nve/spin <fix_nve_spin>`, or with the
 inertial spin dynamics commands such as :doc:`fix nve/tspin
-<fix_nve_tspin>`.  Only one :doc:`fix langevin/spin <fix_langevin_spin>`
+<fix_nve_tspin>`.  Only one spin bath
 and one :doc:`fix setforce/spin <fix_setforce>` are supported.
 
 The magnetic field of the long-range dipolar solvers *ewald/dipole/spin*
@@ -224,6 +225,7 @@ Related commands
 :doc:`fix nve/spin <fix_nve_spin>`,
 :doc:`fix nve/spin/llb <fix_nve_spin_llb>`,
 :doc:`fix nve/spin/glsd <fix_nve_spin_glsd>`,
+:doc:`fix langevin/spin/llg <fix_langevin_spin_llg>`,
 :doc:`fix langevin/spin <fix_langevin_spin>`,
 :doc:`fix precession/spin <fix_precession_spin>`
 

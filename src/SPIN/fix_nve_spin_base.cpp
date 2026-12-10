@@ -52,10 +52,10 @@
 #include "atom.h"
 #include "comm.h"
 #include "error.h"
+#include "fix_langevin_spin_base.h"
 #include "force.h"
 #include "math_const.h"
 #include "modify.h"
-#include "random_mars.h"
 #include "spin_force.h"
 #include "spin_integrator.h"
 #include "update.h"
@@ -66,16 +66,13 @@ using namespace LAMMPS_NS;
 using namespace FixConst;
 using MathConst::MY_2PI;
 
-// largest seed accepted by the RanMars random number generator
-static constexpr int MAXSEED = 900000000;
-
 /* ---------------------------------------------------------------------- */
 
 FixNVESpinBase::FixNVESpinBase(LAMMPS *lmp, int narg, char **arg) :
     Fix(lmp, narg, arg), scheme(SIB), lattice_flag(1), field_mode(SpinForce::FIELD_AUTO),
     check_parallel(0), field_checked(0), field_check{0.0, 0.0, 0.0}, dtv(0.0),
-    dtf(0.0), hbar(0.0), larmor(0), gfactor(2.0), seed_offset(0), random_seed(0),
-    random(nullptr), nsteps(0), spinforce(nullptr), integrator(nullptr)
+    dtf(0.0), hbar(0.0), larmor(0), gfactor(2.0), nsteps(0),
+    spinforce(nullptr), integrator(nullptr)
 {
   if (!atom->sp_flag) error->all(FLERR, "Fix {} requires atom style spin", style);
 
@@ -94,7 +91,6 @@ FixNVESpinBase::FixNVESpinBase(LAMMPS *lmp, int narg, char **arg) :
 
 FixNVESpinBase::~FixNVESpinBase()
 {
-  delete random;
   delete spinforce;
   delete integrator;
 }
@@ -239,35 +235,22 @@ void FixNVESpinBase::init()
 }
 
 /* ----------------------------------------------------------------------
-   create the random number generator for a seed, unless it exists already,
-   so that consecutive runs continue the same sequence; apply the state of
-   a restart file the first time
+   connect the bath and pass it any random state saved on the integrator
 ------------------------------------------------------------------------- */
 
-void FixNVESpinBase::create_random(int seed)
+void FixNVESpinBase::bind_bath(FixLangevinSpinBase *bath, bool noise_enabled)
 {
-  if (random && (random_seed == seed)) return;
-
-  if ((seed <= 0) || (seed > MAXSEED - seed_offset - comm->nprocs))
-    error->all(FLERR, Error::NOLASTLINE, "Fix {} needs a random number seed between 1 and {}",
-               style, MAXSEED - seed_offset - comm->nprocs);
-
-  delete random;
-  random = new RanMars(lmp, seed + seed_offset + comm->me);
-  random_seed = seed;
-
-  if (!restart_state.empty()) {
-    if (((int) restart_state[0] == comm->nprocs) && ((int) restart_state[1] == seed)) {
-      const int stride = RanMars::state_size(&restart_state[2]);
-      random->set_state(&restart_state[2 + (size_t) comm->me * stride]);
-    } else if (comm->me == 0) {
-      error->warning(FLERR,
-                     "Fix {} cannot restore the random number state from the restart file: "
-                     "the number of processors or the seed differs",
-                     style);
-    }
+  bath_id = bath ? bath->id : "";
+  if (noise_enabled) {
+    bath->create_random(bath_stream, restart_state);
     restart_state.clear();
   }
+}
+
+FixLangevinSpinBase *FixNVESpinBase::current_bath() const
+{
+  if (bath_id.empty()) return nullptr;
+  return dynamic_cast<FixLangevinSpinBase *>(modify->get_fix_by_id(bath_id));
 }
 
 /* ---------------------------------------------------------------------- */
@@ -360,52 +343,25 @@ void FixNVESpinBase::nve_x()
 }
 
 /* ----------------------------------------------------------------------
-   write the states of the random number generators of all processors
-   layout: [0] = number of stored states (0 without random numbers),
-           [1] = seed, then one state per processor
+   keep the existing restart record on the integrator for compatibility
 ------------------------------------------------------------------------- */
 
 void FixNVESpinBase::write_restart(FILE *fp)
 {
-  const int nstates = random ? comm->nprocs : 0;
-  const int nsize = 2 + RanMars::STATE_SIZE * nstates;
-
-  std::vector<double> list;
-  if (comm->me == 0) {
-    list.resize(nsize);
-    list[0] = nstates;
-    list[1] = random_seed;
-  }
-
-  if (random) {
-    double state[RanMars::STATE_SIZE];
-    random->get_state(state);
-    MPI_Gather(state, RanMars::STATE_SIZE, MPI_DOUBLE, (comm->me == 0) ? &list[2] : nullptr,
-               RanMars::STATE_SIZE, MPI_DOUBLE, 0, world);
-  }
-
-  if (comm->me == 0) {
-    int size = nsize * sizeof(double);
-    fwrite(&size, sizeof(int), 1, fp);
-    fwrite(list.data(), sizeof(double), nsize, fp);
+  if (!restart_state.empty()) {
+    if (comm->me == 0) {
+      int size = restart_state.size() * sizeof(double);
+      fwrite(&size, sizeof(int), 1, fp);
+      fwrite(restart_state.data(), sizeof(double), restart_state.size(), fp);
+    }
+  } else {
+    FixLangevinSpinBase::write_random_state(fp, lmp, bath_stream);
   }
 }
 
-/* ----------------------------------------------------------------------
-   keep the random number states of a restart file until the generator is
-   created in init()
-------------------------------------------------------------------------- */
-
 void FixNVESpinBase::restart(char *buf)
 {
-  auto *list = (double *) buf;
-  const int nstates = (int) list[0];
-
-  restart_state.clear();
-  if (nstates > 0) {
-    const int stride = RanMars::state_size(list + 2);
-    restart_state.assign(list, list + 2 + (size_t) nstates * stride);
-  }
+  restart_state = FixLangevinSpinBase::read_random_state(buf);
 }
 
 /* ----------------------------------------------------------------------
