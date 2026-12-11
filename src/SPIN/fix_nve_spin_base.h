@@ -51,6 +51,9 @@ class FixNVESpinBase : public Fix {
   double compute_vector(int) override;
   void *extract(const char *, int &) override;
 
+  // magnetic force of this fix, for compute temp/spin
+  class SpinForce *spin_force() const { return spinforce; }
+
  protected:
   enum { SIB, PC };
 

@@ -46,7 +46,8 @@ class SpinForce : protected Pointers {
   void refresh();
   int can_take_force_field() const;
   void take_force_field();
-  void magnetic_force(int, double *, int);
+  void magnetic_force(int, double *, int, const double *pair = nullptr);
+  void force_field(int, double *, int);
   void check(int, int, double *);
 
   class FixSetForceSpin *setforce_fix;
@@ -65,6 +66,7 @@ class SpinForce : protected Pointers {
   std::vector<double> fsave;                          // atom forces kept across a pair re-run
 
   void evaluate_pair();
+  double fix_field(int, double *);
 };
 
 }    // namespace LAMMPS_NS

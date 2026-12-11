@@ -183,6 +183,7 @@ OPT.
    * :doc:`temp/region/eff <compute_temp_region_eff>`
    * :doc:`temp/rotate <compute_temp_rotate>`
    * :doc:`temp/sphere (k) <compute_temp_sphere>`
+   * :doc:`temp/spin <compute_temp_spin>`
    * :doc:`temp/tspin <compute_temp_tspin>`
    * :doc:`temp/uef <compute_temp_uef>`
    * :doc:`ti <compute_ti>`
