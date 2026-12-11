@@ -504,6 +504,7 @@ cauchystat
 Cavazzoni
 Cavium
 Cawkwell
+Cayley
 cbecker
 ccache
 ccachepiecewise
@@ -1518,6 +1519,7 @@ globbing
 Gloor
 Glosli
 Glotzer
+glsd
 gmail
 gmake
 gmap
@@ -1646,15 +1648,24 @@ hcp
 hdnnp
 HDNNP
 Heinemann
+Heun
 hg
 Iglesias
 inviscid
 Jaumann
+larmor
+Lazaro
 Liedekerke
+llg
 Lok
 Macia
+Mentink
 Meshfree
+Modin
+Palacios
 parametrization
+precess
+Rasing
 Richtmyer
 runner
 RUNNER
@@ -3901,6 +3912,7 @@ shrinkexceed
 Shugaev
 Schur
 si
+sib
 SiC
 Siegmund
 Siepmann
@@ -4519,6 +4531,7 @@ vel
 Velázquez
 Ventura
 venv
+Verdier
 Verlag
 verlet
 Verlet
