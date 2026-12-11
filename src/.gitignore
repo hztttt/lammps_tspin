@@ -395,6 +395,12 @@
 /compute_temp_tspin.h
 /fix_landau_spin.cpp
 /fix_landau_spin.h
+/fix_langevin_spin_base.cpp
+/fix_langevin_spin_base.h
+/fix_langevin_spin_llg.cpp
+/fix_langevin_spin_llg.h
+/fix_langevin_spin_glsd.cpp
+/fix_langevin_spin_glsd.h
 /fix_langevin_spin.cpp
 /fix_langevin_spin.h
 /fix_langevin_tspin.cpp

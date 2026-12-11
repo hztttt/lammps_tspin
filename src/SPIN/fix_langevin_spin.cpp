@@ -44,17 +44,17 @@ using namespace MathConst;
 /* ---------------------------------------------------------------------- */
 
 FixLangevinSpin::FixLangevinSpin(LAMMPS *lmp, int narg, char **arg) :
-  Fix(lmp, narg, arg), random(nullptr)
+  FixLangevinSpinLLG(lmp, narg, arg, false), legacy_random(nullptr)
 {
   if (narg != 6) error->all(FLERR,"Illegal langevin/spin command");
 
   temp = utils::numeric(FLERR,arg[3],false,lmp);
-  alpha_t = utils::numeric(FLERR,arg[4],false,lmp);
+  alpha = utils::numeric(FLERR,arg[4],false,lmp);
   seed = utils::inumeric(FLERR,arg[5],false,lmp);
 
-  if (alpha_t < 0.0) {
+  if (alpha < 0.0) {
     error->all(FLERR,"Illegal langevin/spin command");
-  } else if (alpha_t == 0.0) {
+  } else if (alpha == 0.0) {
     tdamp_flag = 0;
   } else {
     tdamp_flag = 1;
@@ -70,15 +70,14 @@ FixLangevinSpin::FixLangevinSpin(LAMMPS *lmp, int narg, char **arg) :
 
   // initialize Marsaglia RNG with processor-unique seed
 
-  // random = new RanPark(lmp,seed + comm->me);
-  random = new RanMars(lmp,seed + comm->me);
+  legacy_random = new RanMars(lmp,seed + comm->me);
 }
 
 /* ---------------------------------------------------------------------- */
 
 FixLangevinSpin::~FixLangevinSpin()
 {
-  delete random;
+  delete legacy_random;
 }
 
 /* ---------------------------------------------------------------------- */
@@ -95,7 +94,7 @@ void FixLangevinSpin::init()
 {
   // fix_langevin_spin has to be the last defined fix
 
-  int flag_force = 0;
+  int flag_force = -1;
   int flag_lang = 0;
   const auto &fixes = modify->get_fix_list();
   for (int i = 0; i < (int) fixes.size(); i++) {
@@ -104,13 +103,13 @@ void FixLangevinSpin::init()
   }
   if (flag_force >= flag_lang) error->all(FLERR,"Fix langevin/spin has to come after all other spin fixes");
 
-  gil_factor = 1.0/(1.0+(alpha_t)*(alpha_t));
+  gil_factor = 1.0/(1.0+(alpha)*(alpha));
   dts = 0.25 * update->dt;
 
   double hbar = force->hplanck/MY_2PI;  // eV/(rad.THz)
   double kb = force->boltz;             // eV/K
 
-  D = (alpha_t*(1.0+(alpha_t)*(alpha_t))*kb*temp);
+  D = (alpha*(1.0+(alpha)*(alpha))*kb*temp);
   D /= (hbar*dts);
   sigma = sqrt(2.0*D);
 }
@@ -136,18 +135,18 @@ void FixLangevinSpin::add_tdamping(double spi[3], double fmi[3])
 
   // adding the transverse damping
 
-  fmi[0] -= alpha_t*cpx;
-  fmi[1] -= alpha_t*cpy;
-  fmi[2] -= alpha_t*cpz;
+  fmi[0] -= alpha*cpx;
+  fmi[1] -= alpha*cpy;
+  fmi[2] -= alpha*cpz;
 }
 
 /* ---------------------------------------------------------------------- */
 
 void FixLangevinSpin::add_temperature(double fmi[3])
 {
-  double rx = sigma*random->gaussian();
-  double ry = sigma*random->gaussian();
-  double rz = sigma*random->gaussian();
+  double rx = sigma*legacy_random->gaussian();
+  double ry = sigma*legacy_random->gaussian();
+  double rz = sigma*legacy_random->gaussian();
 
   // adding the random field
 

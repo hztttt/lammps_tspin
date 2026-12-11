@@ -20,11 +20,11 @@ FixStyle(langevin/spin,FixLangevinSpin);
 #ifndef LMP_FIX_LANGEVIN_SPIN_H
 #define LMP_FIX_LANGEVIN_SPIN_H
 
-#include "fix.h"
+#include "fix_langevin_spin_llg.h"
 
 namespace LAMMPS_NS {
 
-class FixLangevinSpin : public Fix {
+class FixLangevinSpin : public FixLangevinSpinLLG {
  public:
   int tdamp_flag, temp_flag;    // damping and temperature flags
 
@@ -38,15 +38,12 @@ class FixLangevinSpin : public Fix {
   void compute_single_langevin(int, double *, double *);
 
  protected:
-  double alpha_t;       // transverse mag. damping
   double dts;           // magnetic timestep
-  double temp;          // spin bath temperature
   double D, sigma;      // bath intensity var.
   double gil_factor;    // gilbert's prefactor
 
   int nlevels_respa;
-  class RanMars *random;
-  int seed;
+  class RanMars *legacy_random;
 };
 
 }    // namespace LAMMPS_NS
