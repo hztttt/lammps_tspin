@@ -44,12 +44,19 @@
    configuration and compared with the one of the force computation, so
    that a contribution the integrator cannot re-evaluate stops the run
    instead of being dropped silently.
+
+   With fixed atoms (lattice frozen), a spin step starts from the
+   configuration of the last force computation, whose field fm still holds.
+   When the pair style has to be re-run as a whole for every field
+   evaluation, the first evaluation of the step takes that field instead,
+   unless a fix or a command has changed a position or a spin in between.
 ------------------------------------------------------------------------- */
 
 #include "fix_nve_spin_base.h"
 
 #include "atom.h"
 #include "comm.h"
+#include "domain.h"
 #include "error.h"
 #include "fix_langevin_spin_base.h"
 #include "force.h"
@@ -71,7 +78,7 @@ FixNVESpinBase::FixNVESpinBase(LAMMPS *lmp, int narg, char **arg) :
     Fix(lmp, narg, arg), scheme(SIB), lattice_flag(1),
     check_parallel(0), field_checked(0), field_check{0.0, 0.0, 0.0}, dtv(0.0),
     dtf(0.0), hbar(0.0), nsteps(0),
-    spinforce(nullptr), integrator(nullptr)
+    spinforce(nullptr), integrator(nullptr), start_field(0), config_saved(0)
 {
   if (!atom->sp_flag) error->all(FLERR, "Fix {} requires atom style spin", style);
 
@@ -95,9 +102,9 @@ FixNVESpinBase::~FixNVESpinBase()
 }
 
 /* ----------------------------------------------------------------------
-   parse the keywords common to all synchronous spin integrators, starting
-   at argument iarg, and pass the others to the derived class; called by
-   the constructor of the style
+   parse the keywords of the synchronous spin integrators, which are the
+   same for all of them, starting at argument iarg; called by the
+   constructor of the style
 ------------------------------------------------------------------------- */
 
 void FixNVESpinBase::parse_args(int iarg, int narg, char **arg)
@@ -188,6 +195,7 @@ void FixNVESpinBase::init()
   spinforce->init_field();
 
   field_checked = 0;
+  start_field = config_saved = 0;
   nsteps = 0;
   integrator->reset_stats();
 }
@@ -233,6 +241,13 @@ void FixNVESpinBase::initial_integrate(int /*vflag*/)
     field_checked = 1;
   }
 
+  // the field in fm belongs to the configuration this spin step starts from
+  // if nothing has changed since the force computation of the last step;
+  // the first field evaluation of the step then takes it (refresh_field())
+
+  start_field = config_saved ? same_force_config() : 0;
+  config_saved = 0;
+
   // half a velocity update and half a position update, the spin step at the
   // positions of the middle of the timestep, and the second half of the
   // position update: a splitting that is symmetric in time
@@ -253,6 +268,91 @@ void FixNVESpinBase::initial_integrate(int /*vflag*/)
 void FixNVESpinBase::final_integrate()
 {
   if (lattice_flag) nve_v();
+
+  // with fixed atoms, the next spin step starts from the configuration of
+  // this force computation: keep it, to verify that it is unchanged then
+
+  if (!lattice_flag && spinforce->can_take_force_field()) save_force_config();
+}
+
+/* ----------------------------------------------------------------------
+   make the field of the current configuration available to SpinForce; at
+   the first field evaluation of a spin step, the field of the force
+   computation is taken instead when initial_integrate() allowed it
+------------------------------------------------------------------------- */
+
+bool FixNVESpinBase::refresh_field()
+{
+  if (start_field) {
+    start_field = 0;
+    spinforce->take_force_field();
+    return false;
+  }
+  spinforce->refresh();
+  return true;
+}
+
+/* ----------------------------------------------------------------------
+   keep the box and the positions and spins of the local atoms at the force
+   computation of this step
+------------------------------------------------------------------------- */
+
+void FixNVESpinBase::save_force_config()
+{
+  double **x = atom->x;
+  double **sp = atom->sp;
+  const int nlocal = atom->nlocal;
+
+  force_config.resize(9 + 7 * (size_t) nlocal);
+  double *c = force_config.data();
+  for (int d = 0; d < 3; d++) {
+    c[d] = domain->boxlo[d];
+    c[3 + d] = domain->boxhi[d];
+  }
+  c[6] = domain->xy;
+  c[7] = domain->xz;
+  c[8] = domain->yz;
+  for (int i = 0; i < nlocal; i++) {
+    c = &force_config[9 + 7 * (size_t) i];
+    for (int d = 0; d < 3; d++) c[d] = x[i][d];
+    for (int d = 0; d < 4; d++) c[3 + d] = sp[i][d];
+  }
+  config_saved = 1;
+}
+
+/* ----------------------------------------------------------------------
+   1 on all processors if the box and the positions and spins of all atoms
+   are those kept by save_force_config(), bit for bit
+------------------------------------------------------------------------- */
+
+int FixNVESpinBase::same_force_config()
+{
+  double **x = atom->x;
+  double **sp = atom->sp;
+  const int nlocal = atom->nlocal;
+
+  int same = (force_config.size() == 9 + 7 * (size_t) nlocal) ? 1 : 0;
+  if (same) {
+    double now[9];
+    for (int d = 0; d < 3; d++) {
+      now[d] = domain->boxlo[d];
+      now[3 + d] = domain->boxhi[d];
+    }
+    now[6] = domain->xy;
+    now[7] = domain->xz;
+    now[8] = domain->yz;
+    if (memcmp(now, force_config.data(), sizeof(now)) != 0) same = 0;
+  }
+  for (int i = 0; same && (i < nlocal); i++) {
+    const double *c = &force_config[9 + 7 * (size_t) i];
+    if ((memcmp(c, x[i], 3 * sizeof(double)) != 0) ||
+        (memcmp(c + 3, sp[i], 4 * sizeof(double)) != 0))
+      same = 0;
+  }
+
+  int all = 0;
+  MPI_Allreduce(&same, &all, 1, MPI_INT, MPI_MIN, world);
+  return all;
 }
 
 /* ----------------------------------------------------------------------

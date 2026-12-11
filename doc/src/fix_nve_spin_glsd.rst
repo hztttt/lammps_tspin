@@ -159,7 +159,7 @@ various :doc:`output commands <Howto_output>`.  The vector values are
   #. largest deviation of the rebuilt field at the start of the run (rad/ps)
   #. largest field component at that time (rad/ps)
   #. difference between two evaluations of the pair style run as a whole (rad/ps)
-  #. average number of field evaluations per timestep in this run
+  #. average number of field evaluations per timestep in this run, not counting fields taken from the force computation
   #. fraction of the implicit steps of this run that ended without convergence
   #. largest final change of a spin vector component in an implicit step of this run
   #. smallest spin magnitude after a timestep in this run (Bohr magnetons)

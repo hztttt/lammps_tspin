@@ -37,9 +37,10 @@ namespace LAMMPS_NS {
 
 class SpinIntegrator : protected Pointers {
  public:
-  // make the current configuration known to the ghost atoms, re-running
-  // the pair style where the field needs it
-  using Refresh = std::function<void()>;
+  // make the field of the current configuration available: communicate it
+  // to the ghost atoms and re-run the pair style where the field needs it;
+  // false if the field of the last force computation stood for it instead
+  using Refresh = std::function<bool()>;
   // precession vector of local atom i with spin direction s, from the field
   // of the current configuration:  ds/dt = omega x s
   using Omega = std::function<void(int, const double *, double *)>;

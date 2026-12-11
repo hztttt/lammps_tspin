@@ -208,6 +208,44 @@ void SpinForce::refresh()
 }
 
 /* ----------------------------------------------------------------------
+   1 if the field of the last force computation can stand for a re-run of
+   the pair style at the same configuration: the pair style is re-run as a
+   whole, which is the costly case, and no fix overwrites the field
+------------------------------------------------------------------------- */
+
+int SpinForce::can_take_force_field() const
+{
+  return (field_global && !setforce_fix) ? 1 : 0;
+}
+
+/* ----------------------------------------------------------------------
+   instead of re-running the pair style at the configuration of the last
+   force computation, take its field from fm: fix precession/spin and the
+   fixes of the spin magnitudes added their fields to that of the pair
+   style in post_force(), and these are subtracted again, as check()
+   rebuilds them.  Afterwards fm holds the field of the pair style alone, as
+   after evaluate_pair(), up to rounding.  The caller makes sure that no
+   atom has moved and no spin has changed since that force computation.
+------------------------------------------------------------------------- */
+
+void SpinForce::take_force_field()
+{
+  double **sp = atom->sp;
+  double **fm = atom->fm;
+  const int nlocal = atom->nlocal;
+
+  for (int i = 0; i < nlocal; i++) {
+    double spi[3] = {sp[i][0], sp[i][1], sp[i][2]};
+    double ffix[3] = {0.0, 0.0, 0.0};
+    for (auto &ifix : precession_fixes) ifix->compute_single_precession(i, spi, ffix);
+    double drive = 0.0;
+    for (auto &ifix : modulus_fixes) drive += ifix->longitudinal_drive(i);
+    const double pref = sp[i][3] * drive;
+    for (int d = 0; d < 3; d++) fm[i][d] -= ffix[d] + pref * sp[i][d];
+  }
+}
+
+/* ----------------------------------------------------------------------
    re-run the pair style at the current configuration, which must have been
    communicated to the ghost atoms; afterwards fm holds the field of the pair
    style alone.  The atom forces are restored, since other fixes may still

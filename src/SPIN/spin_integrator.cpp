@@ -98,12 +98,14 @@ int SpinIntegrator::nlocal_group(int igroup) const
   return nlocal;
 }
 
-/* ---------------------------------------------------------------------- */
+/* ----------------------------------------------------------------------
+   make the field of the current configuration available; counts the
+   evaluations of the field, not the fields taken from the force computation
+------------------------------------------------------------------------- */
 
 void SpinIntegrator::refresh(const Refresh &update)
 {
-  update();
-  nevals++;
+  if (update()) nevals++;
 }
 
 /* ---------------------------------------------------------------------- */

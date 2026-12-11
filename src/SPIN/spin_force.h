@@ -44,6 +44,8 @@ class SpinForce : protected Pointers {
   int magnitude_energy() const;
 
   void refresh();
+  int can_take_force_field() const;
+  void take_force_field();
   void magnetic_force(int, double *, int);
   void check(int, int, double *);
 

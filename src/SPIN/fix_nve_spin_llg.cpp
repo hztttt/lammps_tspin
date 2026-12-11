@@ -139,7 +139,7 @@ void FixNVESpinLLG::advance_transverse(double dt)
     spinforce->magnetic_force(i, fm, SpinForce::RAW);
     transverse_omega(i, sp, fm, omega);
   };
-  auto refresh = [this]() { spinforce->refresh(); };
+  auto refresh = [this]() { return refresh_field(); };
 
   if (scheme == SIB)
     integrator->spherical_sib(igroup, groupbit, dt, omega_of, refresh);

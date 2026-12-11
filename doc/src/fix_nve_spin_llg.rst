@@ -168,7 +168,14 @@ the case for a pair style without spin pair styles, and for a hybrid pair
 style whose spin pair styles alone do not give the field of the force
 computation.  The cost of a timestep is then dominated by the field
 evaluations: two with *integrator pc*, and up to *maxiter* with
-*integrator sib*, twice as many with a spin bath.
+*integrator sib*, twice as many with a spin bath.  With *lattice
+frozen*, a timestep starts from the configuration of the force
+computation of the previous timestep, and its first field evaluation
+takes the field of that force computation instead, one evaluation less
+per timestep.  The field is evaluated again at the first timestep of a
+run, with :doc:`fix setforce/spin <fix_setforce>`, and whenever a fix
+or command has changed a spin, a position, or the box since that force
+computation.
 
 At the first timestep of each run, the magnetic field is rebuilt and
 compared with the field of the force computation; this comparison also
@@ -203,7 +210,7 @@ implicit steps:
   #. largest deviation of the rebuilt field at the start of the run (rad/ps)
   #. largest field component perpendicular to a spin at that time (rad/ps)
   #. difference between two evaluations of the pair style run as a whole (rad/ps)
-  #. average number of field evaluations per timestep in this run
+  #. average number of field evaluations per timestep in this run, not counting fields taken from the force computation
   #. fraction of the implicit steps of this run that ended without convergence
   #. largest final change of a spin direction component in this run
 

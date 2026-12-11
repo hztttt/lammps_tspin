@@ -186,7 +186,7 @@ void FixNVESpinGLSD::advance_cartesian(double dt)
     const double field[3] = {pref * fm[0], pref * fm[1], pref * fm[2]};
     glsd_terms(field, omega, drift);
   };
-  auto refresh = [this]() { spinforce->refresh(); };
+  auto refresh = [this]() { return refresh_field(); };
 
   if (scheme == SIB)
     integrator->cartesian_sib(igroup, groupbit, dt, rate_of, refresh);

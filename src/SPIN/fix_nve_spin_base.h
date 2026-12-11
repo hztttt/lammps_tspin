@@ -76,6 +76,12 @@ class FixNVESpinBase : public Fix {
   void bind_bath(class FixLangevinSpinBase *, bool noise_enabled);
   class FixLangevinSpinBase *current_bath() const;
 
+  // make the field of the current configuration available to SpinForce, for
+  // the schemes of SpinIntegrator; false if the field of the last force
+  // computation was taken instead of evaluating it
+
+  bool refresh_field();
+
   // advance the spins of the group by one timestep
 
   virtual void advance_spins() = 0;
@@ -86,6 +92,15 @@ class FixNVESpinBase : public Fix {
   void nve_x();
 
  private:
+  int start_field;                    // 1 if the first field of this spin step is that of the
+                                      // force computation, still held in fm
+  int config_saved;                   // 1 if force_config holds the configuration of the
+                                      // last force computation
+  std::vector<double> force_config;   // box, and positions and spins of the local atoms, at
+                                      // that force computation
+  void save_force_config();
+  int same_force_config();
+
   std::string bath_id;
   // Keep the stream available if the bath fix is replaced between runs.
   std::shared_ptr<LangevinSpinRandomState> bath_stream;
