@@ -91,6 +91,15 @@ void FixNVESpinGLSD::init()
   if (spinforce->setforce_fix)
     error->all(FLERR, Error::NOLASTLINE, "Fix {} cannot be used with fix setforce/spin", style);
 
+  // the force of fix spring/tspin on the spin magnitudes is not known at the
+  // intermediate configurations of a step
+
+  if (!modify->get_fix_by_style("^spring/tspin$").empty())
+    error->all(FLERR, Error::NOLASTLINE,
+               "Fix {} does not support fix spring/tspin; use fix landau/spin for an energy of "
+               "the spin magnitudes",
+               style);
+
   // which contributions of the pair styles are full gradients
 
   spinforce->classify();

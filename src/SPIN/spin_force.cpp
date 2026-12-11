@@ -36,8 +36,8 @@
        per-spin entry point such as machine-learning potentials, by
        re-running the whole pair style (chosen automatically, see init_field()),
      - fix precession/spin, term by term,
-     - the fixes with an energy of the spin magnitudes (SpinFieldFix, such
-       as fix landau/spin), fm_i = |S_i| L_i s_i with the longitudinal drive
+     - fix landau/spin, the energy of the spin magnitudes,
+       fm_i = |S_i| L_i s_i with the longitudinal drive
        L_i = (1/hbar)(-dE_i/d|S_i|), as their post_force() adds it.
 
    The energies of most spin pair styles and the anisotropy energies of fix
@@ -79,7 +79,7 @@
 #include "modify.h"
 #include "pair.h"
 #include "pair_spin.h"
-#include "spin_field_fix.h"
+#include "fix_landau_spin.h"
 
 #include <algorithm>
 #include <cmath>
@@ -124,8 +124,8 @@ void SpinForce::find_contributions()
   if (!setforce.empty()) setforce_fix = dynamic_cast<FixSetForceSpin *>(setforce.front());
 
   modulus_fixes.clear();
-  for (const auto &ifix : modify->get_fix_list())
-    if (auto *mfix = dynamic_cast<SpinFieldFix *>(ifix)) modulus_fixes.push_back(mfix);
+  for (const auto &ifix : modify->get_fix_by_style("^landau/spin$"))
+    if (auto *lfix = dynamic_cast<FixLandauSpin *>(ifix)) modulus_fixes.push_back(lfix);
 }
 
 /* ----------------------------------------------------------------------

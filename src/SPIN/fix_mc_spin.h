@@ -86,7 +86,7 @@ class FixMCSpin : public Fix {
   int *stack_head, *stack_foot, *forward_stacks, *backward_stacks;
 
   std::vector<class FixPrecessionSpin *> precession_fixes;
-  std::vector<class SpinFieldFix *> modulus_fixes;    // fixes with an energy of the spin magnitudes
+  std::vector<class FixLandauSpin *> modulus_fixes;    // fixes with an energy of the spin magnitudes
 
   double bond_energy(int, const double *, int);
   double single_site_energy(int, const double *);

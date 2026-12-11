@@ -42,8 +42,7 @@
                      the cutoffs of each pair of atom types of the spin pair
                      styles spin/exchange, spin/exchange/biquadratic and
                      spin/neel, plus the single-site terms of fix
-                     precession/spin and of fixes implementing SpinFieldFix
-                     (fix landau/spin, fix spring/tspin).  In serial, the
+                     precession/spin and of fix landau/spin.  In serial, the
                      periodic images of a moved spin are updated with it.  In
                      parallel, the subdomains are divided into sectors as in
                      fix nve/spin, so that spins attempted at the same time
@@ -78,7 +77,7 @@
 #include "pair_spin_exchange_biquadratic.h"
 #include "pair_spin_neel.h"
 #include "random_mars.h"
-#include "spin_field_fix.h"
+#include "fix_landau_spin.h"
 #include "update.h"
 
 #include <algorithm>
@@ -245,9 +244,17 @@ void FixMCSpin::init()
       error->all(FLERR, Error::NOLASTLINE,
                  "Fix mc/spin cannot sample the spin transfer torque of fix precession/spin");
 
+  // fix spring/tspin also puts an energy on the spin magnitudes, which the
+  // Metropolis test would miss
+
+  if (!modify->get_fix_by_style("^spring/tspin$").empty())
+    error->all(FLERR, Error::NOLASTLINE,
+               "Fix mc/spin does not include the energy of fix spring/tspin; "
+               "use fix landau/spin for an energy of the spin magnitudes");
+
   modulus_fixes.clear();
-  for (const auto &ifix : modify->get_fix_list())
-    if (auto *mfix = dynamic_cast<SpinFieldFix *>(ifix)) modulus_fixes.push_back(mfix);
+  for (const auto &ifix : modify->get_fix_by_style("^landau/spin$"))
+    if (auto *lfix = dynamic_cast<FixLandauSpin *>(ifix)) modulus_fixes.push_back(lfix);
 
   // spin pair styles, their local energy functions, and their cutoffs for
   // each pair of atom types; a sub-style of pair_style hybrid applies only

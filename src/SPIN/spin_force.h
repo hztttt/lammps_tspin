@@ -62,7 +62,7 @@ class SpinForce : protected Pointers {
   std::vector<class PairSpin *> spin_pairs;    // spin pair styles, incl. sub-styles of hybrid
   std::vector<int> pair_full;                  // 1 if a spin pair style gives the full gradient
   std::vector<class FixPrecessionSpin *> precession_fixes;
-  std::vector<class SpinFieldFix *> modulus_fixes;    // fixes with an energy of the spin magnitudes
+  std::vector<class FixLandauSpin *> modulus_fixes;    // fixes with an energy of the spin magnitudes
   std::vector<double> fsave;                          // atom forces kept across a pair re-run
 
   void evaluate_pair();

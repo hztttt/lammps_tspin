@@ -81,8 +81,7 @@ The field is obtained from the magnetic force in the convention of
 Its component along the spin comes from the terms whose energy depends
 on the spin magnitudes:
 
-* :doc:`fix landau/spin <fix_landau_spin>` and :doc:`fix spring/tspin
-  <fix_spring_tspin>`,
+* :doc:`fix landau/spin <fix_landau_spin>`,
 * the Zeeman term of :doc:`fix precession/spin <fix_precession_spin>`,
 * spin pair styles that provide the derivative of the energy with
   respect to the full spin vector, such as :doc:`pair_style
@@ -176,7 +175,9 @@ page for more info.
 This fix requires :doc:`atom_style spin <atom_style>`.  It cannot be used
 with :doc:`run_style respa <run_style>`, with another spin integrator,
 with the inertial spin dynamics commands, with :doc:`fix setforce/spin
-<fix_setforce>`, or with :doc:`fix langevin/spin <fix_langevin_spin>` and
+<fix_setforce>`, with :doc:`fix spring/tspin <fix_spring_tspin>` (use
+:doc:`fix landau/spin <fix_landau_spin>` for an energy of the spin
+magnitudes), or with :doc:`fix langevin/spin <fix_langevin_spin>` and
 :doc:`fix langevin/spin/llg <fix_langevin_spin_llg>`.  When the pair
 style is run as a whole for the magnetic field, the spin pair styles in
 it must either all provide the derivative with respect to the full spin

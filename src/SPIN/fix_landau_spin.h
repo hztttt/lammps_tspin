@@ -26,11 +26,10 @@ FixStyle(landau/spin,FixLandauSpin);
 #define LMP_FIX_LANDAU_SPIN_H
 
 #include "fix.h"
-#include "spin_field_fix.h"
 
 namespace LAMMPS_NS {
 
-class FixLandauSpin : public Fix, public SpinFieldFix {
+class FixLandauSpin : public Fix {
  public:
   FixLandauSpin(class LAMMPS *, int, char **);
 
@@ -48,8 +47,13 @@ class FixLandauSpin : public Fix, public SpinFieldFix {
   // -(1/hbar) dE/d|S| of one site with spin modulus smag
   double site_drive(double smag) const;
 
-  double longitudinal_drive(int) override;
-  double modulus_energy(int, double) override;
+  // for fix nve/spin/glsd and fix mc/spin, which need the force and the
+  // energy at other spin magnitudes than post_force() sees: the
+  // longitudinal drive (1/hbar)(-dE/d|S|) of local atom i at its current
+  // magnitude, and its energy if its magnitude were smag; zero for atoms
+  // outside the group
+  double longitudinal_drive(int);
+  double modulus_energy(int, double);
 
  protected:
   double coeff_a, coeff_b, coeff_c;    // coefficients of |S|^2, |S|^4, |S|^6

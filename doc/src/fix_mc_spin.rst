@@ -100,9 +100,8 @@ With *energy local*, the energy change of a move is computed from the
 bonds of the moved spin, for the spin pair styles :doc:`spin/exchange
 <pair_spin_exchange>`, *spin/exchange/biquadratic*, and :doc:`spin/neel
 <pair_spin_neel>`, plus its single-site energies from :doc:`fix
-precession/spin <fix_precession_spin>` (Zeeman and anisotropy terms),
-:doc:`fix landau/spin <fix_landau_spin>`, and :doc:`fix spring/tspin
-<fix_spring_tspin>`.  The bonds use the coefficients and cutoff of each
+precession/spin <fix_precession_spin>` (Zeeman and anisotropy terms) and
+:doc:`fix landau/spin <fix_landau_spin>`.  The bonds use the coefficients and cutoff of each
 pair of atom types; with :doc:`pair_style hybrid <pair_hybrid>` or
 *hybrid/overlay*, a spin pair style contributes only for the pairs of
 atom types assigned to it.  In parallel, every subdomain is divided into
@@ -163,7 +162,9 @@ page for more info.
 This fix requires :doc:`atom_style spin <atom_style>` and atom IDs.  It
 cannot be used together with a spin integrator, a spin thermostat,
 :doc:`fix setforce/spin <fix_setforce>`, or the spin transfer
-torque of fix precession/spin.  The energies of other fixes that act on
+torque of fix precession/spin, or with :doc:`fix spring/tspin
+<fix_spring_tspin>` (use :doc:`fix landau/spin <fix_landau_spin>` for an
+energy of the spin magnitudes).  The energies of other fixes that act on
 the spins are not included.
 
 *energy local* supports the pair styles listed above.  With spin pair
