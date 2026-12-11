@@ -42,7 +42,7 @@ random numbers. This fix generates the increments
 :math:`\sqrt{2\lambda k_B T\,dt}\,\vec{\xi}_i`, with three independent
 Gaussian random numbers per spin. The integrator advances the
 dissipation :math:`\lambda \vec{H}_i\,dt` and applies the increments in
-a separate stochastic substep.  The mobility is defined only here; fix
+a separate stochastic part of the timestep.  The mobility is defined only here; fix
 nve/spin/glsd takes it from this fix.
 
 .. versionchanged:: TBD

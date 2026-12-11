@@ -66,7 +66,7 @@ With :doc:`fix nve/spin/llg <fix_nve_spin_llg>`, this
 fix supplies the same parameters and random magnetic force as
 :doc:`fix langevin/spin/llg <fix_langevin_spin_llg>`. The LLG integrator
 applies the damping and advances the random rotation in a separate
-substep.
+part of the timestep.
 
 Note: The random # *seed* must be a positive integer.  A Marsaglia random
 number generator is used.  Each processor uses the input seed to
