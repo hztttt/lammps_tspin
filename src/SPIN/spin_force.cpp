@@ -235,14 +235,47 @@ void SpinForce::take_force_field()
   const int nlocal = atom->nlocal;
 
   for (int i = 0; i < nlocal; i++) {
-    double spi[3] = {sp[i][0], sp[i][1], sp[i][2]};
-    double ffix[3] = {0.0, 0.0, 0.0};
-    for (auto &ifix : precession_fixes) ifix->compute_single_precession(i, spi, ffix);
-    double drive = 0.0;
-    for (auto &ifix : modulus_fixes) drive += ifix->longitudinal_drive(i);
-    const double pref = sp[i][3] * drive;
+    double ffix[3];
+    const double pref = fix_field(i, ffix);
     for (int d = 0; d < 3; d++) fm[i][d] -= ffix[d] + pref * sp[i][d];
   }
+}
+
+/* ----------------------------------------------------------------------
+   field that fix precession/spin (ffix) and the fixes of the spin
+   magnitudes (the returned prefactor of the spin direction) added to fm
+   of local atom i in post_force()
+------------------------------------------------------------------------- */
+
+double SpinForce::fix_field(int i, double *ffix)
+{
+  double **sp = atom->sp;
+  double spi[3] = {sp[i][0], sp[i][1], sp[i][2]};
+  ffix[0] = ffix[1] = ffix[2] = 0.0;
+  for (auto &ifix : precession_fixes) ifix->compute_single_precession(i, spi, ffix);
+  double drive = 0.0;
+  for (auto &ifix : modulus_fixes) drive += ifix->longitudinal_drive(i);
+  return sp[i][3] * drive;
+}
+
+/* ----------------------------------------------------------------------
+   part mode of the magnetic force on local atom i at the configuration of
+   the last force computation, from fm as post_force() left it, without
+   changing fm: for computes that run between timesteps
+------------------------------------------------------------------------- */
+
+void SpinForce::force_field(int i, double *fmi, int mode)
+{
+  if (!field_global) {
+    magnetic_force(i, fmi, mode);
+    return;
+  }
+  double **sp = atom->sp;
+  double **fm = atom->fm;
+  double ffix[3], pair[3];
+  const double pref = fix_field(i, ffix);
+  for (int d = 0; d < 3; d++) pair[d] = fm[i][d] - (ffix[d] + pref * sp[i][d]);
+  magnetic_force(i, fmi, mode, pair);
 }
 
 /* ----------------------------------------------------------------------
@@ -283,10 +316,11 @@ void SpinForce::evaluate_pair()
 
 /* ----------------------------------------------------------------------
    part mode of the magnetic force fm on local atom i at the current
-   configuration, which must have been refreshed; FULL after classify()
+   configuration, which must have been refreshed; FULL after classify().
+   A re-run pair style contributes pair, or fm if pair is null.
 ------------------------------------------------------------------------- */
 
-void SpinForce::magnetic_force(int i, double *fmi, int mode)
+void SpinForce::magnetic_force(int i, double *fmi, int mode, const double *pair)
 {
   double **sp = atom->sp;
   int *mask = atom->mask;
@@ -296,10 +330,10 @@ void SpinForce::magnetic_force(int i, double *fmi, int mode)
   if (mode == RAW) {
     fmi[0] = fmi[1] = fmi[2] = 0.0;
     if (field_global) {
-      double **fm = atom->fm;
-      fmi[0] = fm[i][0];
-      fmi[1] = fm[i][1];
-      fmi[2] = fm[i][2];
+      const double *fpair = pair ? pair : atom->fm[i];
+      fmi[0] = fpair[0];
+      fmi[1] = fpair[1];
+      fmi[2] = fpair[2];
     } else {
       for (auto &ipair : spin_pairs) ipair->compute_single_pair(i, fmi);
     }
@@ -315,10 +349,10 @@ void SpinForce::magnetic_force(int i, double *fmi, int mode)
 
   if (field_global) {
     double *target = global_full ? ffull : fdir;
-    double **fm = atom->fm;
-    target[0] += fm[i][0];
-    target[1] += fm[i][1];
-    target[2] += fm[i][2];
+    const double *fpair = pair ? pair : atom->fm[i];
+    target[0] += fpair[0];
+    target[1] += fpair[1];
+    target[2] += fpair[2];
   } else {
     for (std::size_t k = 0; k < spin_pairs.size(); k++)
       spin_pairs[k]->compute_single_pair(i, pair_full[k] ? ffull : fdir);

@@ -242,6 +242,7 @@ reproduced exactly, for example across a restart.
 Related commands
 """"""""""""""""
 
+:doc:`compute temp/spin <compute_temp_spin>`,
 :doc:`fix nve/spin <fix_nve_spin>`,
 :doc:`fix nve/spin/glsd <fix_nve_spin_glsd>`,
 :doc:`fix langevin/spin/llg <fix_langevin_spin_llg>`,

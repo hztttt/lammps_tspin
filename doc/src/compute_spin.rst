@@ -43,8 +43,12 @@ potential energy, use *pe* and enable relevant fix contributions with
 :doc:`fix_modify energy <fix_modify>`.
 
 The sixth quantity is a torque-based temperature estimator for
-fixed-modulus spins.  Use :doc:`compute temp/tspin <compute_temp_tspin>`
-for the auxiliary kinetic spin temperature in TSPIN.
+fixed-modulus spins.  It is exact only for magnetic energies that are
+linear in each spin; :doc:`compute temp/spin <compute_temp_spin>` gives
+the temperature of the spins for any magnetic energy, and also that of
+the spin magnitudes of :doc:`fix nve/spin/glsd <fix_nve_spin_glsd>`.  Use
+:doc:`compute temp/tspin <compute_temp_tspin>` for the auxiliary kinetic
+spin temperature in TSPIN.
 
 The simplest way to output the results of the compute spin calculation
 is to define some of the quantities as variables, and to use the thermo and
@@ -81,7 +85,7 @@ has to be "spin" for this compute to be valid.
 
 **Related commands:**
 
-none
+:doc:`compute temp/spin <compute_temp_spin>`
 
 Default
 """""""

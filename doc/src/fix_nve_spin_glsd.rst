@@ -194,6 +194,7 @@ reproduced exactly.
 Related commands
 """"""""""""""""
 
+:doc:`compute temp/spin <compute_temp_spin>`,
 :doc:`fix langevin/spin/glsd <fix_langevin_spin_glsd>`,
 :doc:`fix nve/spin/llg <fix_nve_spin_llg>`,
 :doc:`fix landau/spin <fix_landau_spin>`
