@@ -344,6 +344,8 @@ accelerated styles exist.
 * :doc:`nve/sphere <fix_nve_sphere>` - NVE for spherical particles
 * :doc:`nve/bpm/sphere <fix_nve_bpm_sphere>` - NVE for spherical particles used in the BPM package
 * :doc:`nve/spin <fix_nve_spin>` - NVE for a spin or spin-lattice system
+* :doc:`nve/spin/glsd <fix_nve_spin_glsd>` - generalized Langevin dynamics of spin vectors with variable magnitude
+* :doc:`nve/spin/llg <fix_nve_spin_llg>` - Landau-Lifshitz-Gilbert dynamics of a spin or spin-lattice system, all spins advanced together
 * :doc:`nve/tspin <fix_nve_tspin>` - NVE for inertial spin dynamics with a dynamical spin modulus
 * :doc:`nph/tspin <fix_nvt_tspin>` - NPH for inertial spin dynamics
 * :doc:`npt/tspin <fix_nvt_tspin>` - NPT for inertial spin dynamics

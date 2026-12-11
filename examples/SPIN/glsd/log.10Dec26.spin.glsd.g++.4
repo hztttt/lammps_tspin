@@ -1,0 +1,116 @@
+LAMMPS (30 Sep 2026 - Development - patch_30Sep2026-1085-g8d4f38a631-modified)
+# fcc cobalt: generalized Langevin spin-lattice dynamics with fix nve/spin/glsd
+#
+# The spin vectors move as a whole, direction and magnitude: fix landau/spin
+# gives the magnitudes the energy
+#   E = A |S|^2 + B |S|^4,   minimum at sqrt(-A/(2B)) = 1.73 muB,
+# and fix langevin/spin/glsd thermostats the spins at 300 K with the mobility
+# lambda, the same along and across the spin.  The coefficients are
+# illustrative.  c_savg is the average spin magnitude.  The lattice is not
+# thermostatted, so its temperature follows the spins.
+
+units           metal
+atom_style      spin
+atom_modify     map array
+boundary        p p p
+
+lattice         fcc 3.54
+Lattice spacing in x,y,z = 3.54 3.54 3.54
+region          box block 0.0 4.0 0.0 4.0 0.0 4.0
+create_box      1 box
+Created orthogonal box = (0 0 0) to (14.16 14.16 14.16)
+  1 by 2 by 2 MPI processor grid
+create_atoms    1 box
+Created 256 atoms
+  using lattice units in orthogonal box = (0 0 0) to (14.16 14.16 14.16)
+  create_atoms CPU = 0.001 seconds
+
+mass            1 58.93
+set             group all spin/atom/random 31 1.72
+Setting atom values ...
+  256 settings made for spin/atom/random
+velocity        all create 200 4928459 mom yes loop geom
+
+pair_style      hybrid/overlay eam/alloy spin/exchange 4.0
+pair_coeff      * * eam/alloy Co_PurjaPun_2012.eam.alloy Co
+pair_coeff      * * spin/exchange exchange 4.0 0.0446928 0.003496 1.4885
+
+neighbor        0.1 bin
+neigh_modify    every 10 check yes delay 20
+
+fix             landau all landau/spin -0.3 0.05
+fix_modify      landau energy yes
+fix             bath all langevin/spin/glsd temp 300.0 lambda 455.0 seed 48279
+fix             integ all nve/spin/glsd lattice moving integrator pc
+
+timestep        0.0001
+
+compute         mag all spin
+compute         smag all property/atom sp
+compute         savg all reduce ave c_smag
+variable        magnorm equal c_mag[4]
+
+thermo          100
+thermo_style    custom step time temp v_magnorm c_savg pe f_landau etotal
+thermo_modify   format float %20.15g
+
+run             1000
+Neighbor list info ...
+  update: every = 10 steps, delay = 20 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 6.599539
+  ghost atom cutoff = 6.599539
+  binsize = 3.2997695, bins = 5 5 5
+  2 neighbor lists, perpetual/occasional/extra = 2 0 0
+  (1) pair eam/alloy, perpetual
+      attributes: half, newton on
+      pair build: half/bin/atomonly/newton
+      stencil: half/bin/3d
+      bin: standard
+  (2) pair spin/exchange, perpetual
+      attributes: full, newton on, cut 4.1
+      pair build: full/bin/atomonly
+      stencil: full/bin/3d
+      bin: standard
+Per MPI rank memory allocation (min/avg/max) = 5.654 | 5.654 | 5.654 Mbytes
+   Step          Time           Temp        v_magnorm        c_savg         PotEng        f_landau        TotEng    
+         0                     0      200.01086034278   0.0623486229526497                 1.72    -1235.90255815633       -115.177848832    -1229.30993278992
+       100                  0.01      164.59384669273   0.0943722442846027     1.74652299727308    -1234.94138619684     -111.77006281613    -1229.51615295199
+       200                  0.02     88.6442792819902    0.122699651600516     1.75081606766055    -1235.94120448636    -111.597159171457    -1233.01937052604
+       300                  0.03     40.3802686449019    0.176891274748797     1.72300267808211    -1238.47455015584    -111.732754405482     -1237.1435625139
+       400                  0.04     49.9458964576911     0.22064873957612     1.72548344726155    -1242.82598718067    -111.768376952539    -1241.17970365701
+       500                  0.05     84.9992878707551    0.271939889847477     1.73710072917502    -1248.38266643093    -111.923724059057    -1245.58097626079
+       600                  0.06     104.466281229516    0.318205450448388     1.74354620783095    -1253.13314490728    -112.061796383778    -1249.68979660914
+       700                  0.07     105.626024257688    0.368299510344782     1.73341734162872    -1256.31887943858    -112.433220931713    -1252.83730445969
+       800                  0.08     106.502086875381    0.415039442042724     1.75588704099172    -1258.13199475933    -111.528159503051    -1254.62154358529
+       900                  0.09     115.496875969623    0.456046100020855     1.74784045224816    -1260.51228003052    -111.987518064381    -1256.70534858213
+      1000                   0.1     121.840367477609    0.500621653799333     1.73701433721101    -1262.73311314899    -112.227208944514     -1258.7170917394
+Loop time of 3.27756 on 4 procs for 1000 steps with 256 atoms
+
+Performance: 2.636 ns/day, 9.104 hours/ns, 305.105 timesteps/s, 78.107 katom-step/s
+64.2% CPU use with 4 MPI tasks x no OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0.57488    | 0.61631    | 0.65173    |   3.6 | 18.80
+Neigh   | 0.0018411  | 0.0018682  | 0.0018924  |   0.1 |  0.06
+Comm    | 0.84174    | 0.91976    | 1.0506     |   8.4 | 28.06
+Output  | 0.011998   | 0.014175   | 0.016381   |   1.8 |  0.43
+Modify  | 1.6343     | 1.7143     | 1.7966     |   5.0 | 52.31
+Other   |            | 0.01111    |            |       |  0.34
+
+Nlocal:             64 ave          70 max          59 min
+Histogram: 2 0 0 0 0 0 0 0 1 1
+Nghost:            843 ave         848 max         837 min
+Histogram: 1 1 0 0 0 0 0 0 0 2
+Neighs:        3208.75 ave        3500 max        2889 min
+Histogram: 1 1 0 0 0 0 0 0 0 2
+FullNghs:         1152 ave        1260 max        1062 min
+Histogram: 2 0 0 0 0 0 0 0 1 1
+
+Total # of neighbors = 12835
+Ave neighs/atom = 50.136719
+Neighbor list builds = 7
+Dangerous builds = 0
+Total wall time: 0:00:03

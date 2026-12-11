@@ -1,0 +1,18 @@
+Generalized Langevin spin dynamics (fix nve/spin/glsd)
+======================================================
+
+  in.spin.glsd  fcc cobalt with spin vectors whose directions and
+                magnitudes relax and fluctuate: fix landau/spin gives the
+                magnitudes an energy, and fix langevin/spin/glsd
+                thermostats the spins at 300 K.  fix nve/spin/glsd
+                integrates the spins with the predictor-corrector scheme
+                and the atoms with velocity Verlet.  c_savg is the average
+                spin magnitude.
+
+The input requires the SPIN and MANYBODY packages and uses the Co potential
+of the cobalt_fcc example.  Run it from this directory:
+
+  lmp -in in.spin.glsd
+
+Each process draws its own random numbers, so the logs for 1 and 4
+processes differ.

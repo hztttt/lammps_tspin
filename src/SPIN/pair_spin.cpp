@@ -122,11 +122,19 @@ void PairSpin::init_style()
 
   neighbor->add_request(this, NeighConst::REQ_FULL);
 
-  // get the lattice_flag from the spin integrator
+  // get the lattice_flag from the spin integrator: fix nve/spin/llg and fix
+  // nve/spin/glsd give it through Fix::extract()
 
-  if (spin_fixes.size() == 1)
-    lattice_flag = (dynamic_cast<FixNVESpin *>(spin_fixes.front()))->lattice_flag;
-  else if (spin_fixes.size() > 1)
+  if (spin_fixes.size() == 1) {
+    auto *nvespin = dynamic_cast<FixNVESpin *>(spin_fixes.front());
+    if (nvespin) {
+      lattice_flag = nvespin->lattice_flag;
+    } else {
+      int dim = -1;
+      auto *flag = static_cast<int *>(spin_fixes.front()->extract("lattice_flag", dim));
+      if (flag && (dim == 0)) lattice_flag = *flag;
+    }
+  } else if (spin_fixes.size() > 1)
     error->warning(FLERR,"Using multiple instances of fix nve/spin or neb/spin");
 
   if (ntspin == 1) {

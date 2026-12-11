@@ -45,7 +45,17 @@ atoms in the simulation by zeroing their precession vector.
 
 The command :doc:`fix nve/spin <fix_nve_spin>` can be used to
 perform a symplectic integration of the combined dynamics of spins
-and atomic motions.
+and atomic motions.  The command :doc:`fix nve/spin/llg
+<fix_nve_spin_llg>` integrates the same equations of motion, but
+advances all spins together, with a fixed number of magnetic field
+evaluations per timestep.  It also works with magnetic
+pair styles that compute the field of all spins at once, such as
+machine-learning potentials.  The command :doc:`fix nve/spin/glsd
+<fix_nve_spin_glsd>`, with the spin bath :doc:`fix langevin/spin/glsd
+<fix_langevin_spin_glsd>`, moves the spin vectors as a whole, so that
+the spin magnitudes also relax and fluctuate (generalized Langevin spin
+dynamics); the energy of the magnitudes can be given by :doc:`fix
+landau/spin <fix_landau_spin>`.
 
 The minimization style :doc:`min/spin <min_spin>` can be applied
 to the spins to perform a minimization of the spin configuration.
