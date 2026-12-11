@@ -45,7 +45,6 @@ class FixMCSpin : public Fix {
   double compute_vector(int) override;
   void write_restart(FILE *) override;
   void restart(char *) override;
-  void *extract(const char *, int &) override;
 
  protected:
   enum { EXCHANGE, BIQUADRATIC, NEEL };
@@ -59,7 +58,6 @@ class FixMCSpin : public Fix {
   double measure;       // exponent p of the measure |S|^p d|S| dOmega of the magnitudes
   double mod_sigma, mod_min, mod_max;
   int energy_global;    // 1 if every trial is scored by re-running the pair style
-  int lattice_flag;     // -1: the atoms are moved, or not, by other fixes
 
   double naccept, nattempt, mod_naccept, mod_nattempt;
   double accept_rate, mod_accept_rate;

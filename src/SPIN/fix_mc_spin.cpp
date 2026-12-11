@@ -94,7 +94,7 @@ using MathConst::MY_PI;
 FixMCSpin::FixMCSpin(LAMMPS *lmp, int narg, char **arg) :
     Fix(lmp, narg, arg), temperature(0.0), beta(0.0), seed(0), nsweeps(1), interval(1),
     cone(30.0 * MY_PI / 180.0), cone_target(0.5), adapt_flag(1), modulus_flag(0), measure(2.0),
-    mod_sigma(0.05), mod_min(0.1), mod_max(5.0), energy_global(0), lattice_flag(-1), naccept(0.0),
+    mod_sigma(0.05), mod_min(0.1), mod_max(5.0), energy_global(0), naccept(0.0),
     nattempt(0.0), mod_naccept(0.0), mod_nattempt(0.0), accept_rate(0.0), mod_accept_rate(0.0),
     epair_cur(0.0), list(nullptr), random(nullptr), image_flag(0), sector_flag(0), nsectors(1),
     nlocal_max(0), rsec{0.0, 0.0, 0.0}, stack_head(nullptr), stack_foot(nullptr),
@@ -1119,13 +1119,4 @@ void FixMCSpin::restart(char *buf)
                    "the seed, the energy keyword, or with energy local the number of "
                    "processors differs");
   }
-}
-
-/* ---------------------------------------------------------------------- */
-
-void *FixMCSpin::extract(const char *str, int &dim)
-{
-  dim = 0;
-  if (strcmp(str, "lattice_flag") == 0) return &lattice_flag;
-  return nullptr;
 }
