@@ -15,30 +15,31 @@ Syntax
 * T = temperature (temperature units)
 * seed = random number seed (positive integer)
 * zero or more keyword/value pairs may be appended
-* keyword = *cone* or *adapt* or *target* or *nsweep* or *every* or *modulus* or *modsigma* or *modmin* or *modmax* or *jacobian* or *energy*
+* keyword = *energy* or *interval* or *sweeps* or *cone* or *adapt* or *acceptance* or *modulus* or *modbounds* or *measure*
 
   .. parsed-literal::
 
-       *cone* value = angle
-         angle = initial half-angle of the cone of trial directions (degrees)
-       *adapt* value = *yes* or *no*
-         yes = adjust the cone angle after every set of sweeps
-         no = keep the cone angle fixed
-       *target* value = acceptance rate the cone adjustment aims at (between 0 and 1)
-       *nsweep* value = number of sweeps per invocation
-       *every* value = N
-         N = perform the sweeps every N timesteps
-       *modulus* value = *off* or *walk*
-         off = keep the spin magnitudes fixed
-         walk = also change the spin magnitude in each trial move
-       *modsigma* value = width of the trial change of the spin magnitude (Bohr magnetons)
-       *modmin*, *modmax* values = smallest and largest allowed spin magnitude (Bohr magnetons)
-       *jacobian* value = *yes* or *no*
-         yes = include the weight of the spin magnitude in the acceptance probability
-         no = omit it
        *energy* value = *local* or *global*
          local = evaluate the energy change from the bonds of the moved spin
          global = evaluate the energy change by re-running the pair style
+       *interval* value = N
+         N = perform the sweeps every N timesteps
+       *sweeps* value = M
+         M = number of sweeps each time
+       *cone* value = angle
+         angle = (initial) half-angle of the cone of trial directions (degrees)
+       *adapt* value = *yes* or *no*
+         yes = adjust the cone angle after every set of sweeps
+         no = keep the cone angle fixed
+       *acceptance* value = rate
+         rate = acceptance rate the cone adjustment aims at (between 0 and 1)
+       *modulus* value = *off* or sigma
+         off = keep the spin magnitudes fixed
+         sigma = also change the spin magnitude in each trial move, by a Gaussian random number of this width (Bohr magnetons)
+       *modbounds* values = min max
+         min, max = smallest and largest allowed spin magnitude (Bohr magnetons)
+       *measure* value = p
+         p = exponent of the spin magnitude in the measure \|S\|\ :sup:`p` d\|S\| dOmega that the magnitudes are sampled with
 
 Examples
 """"""""
@@ -46,13 +47,13 @@ Examples
 .. code-block:: LAMMPS
 
    fix 1 all mc/spin 300.0 48279
-   fix 1 all mc/spin 300.0 48279 cone 20 adapt no nsweep 2
+   fix 1 all mc/spin 300.0 48279 cone 20 adapt no sweeps 2
 
    fix 1 all landau/spin -0.44 0.08
-   fix 2 all mc/spin 300.0 48279 modulus walk modsigma 0.1
+   fix 2 all mc/spin 300.0 48279 modulus 0.1
    fix 3 all nve
 
-   fix 1 all mc/spin 600.0 48279 energy global every 10
+   fix 1 all mc/spin 600.0 48279 energy global interval 10
 
 Description
 """""""""""
@@ -62,28 +63,32 @@ Description
 Sample the atomic spins of the group at temperature *T* with the
 Metropolis Monte Carlo method.  Each sweep attempts one trial move per
 spin, in a random order.  A move rotates the spin to a direction drawn
-uniformly inside a cone around its current direction; with *modulus
-walk*, it also changes the spin magnitude by a Gaussian random number of
-standard deviation *modsigma*, and moves that would leave the interval
-from *modmin* to *modmax* keep the old magnitude.  Both proposals are
+uniformly inside a cone around its current direction.  With a width
+*sigma* given to the *modulus* keyword, the move also changes the spin
+magnitude by a Gaussian random number of standard deviation *sigma*, and
+moves that would leave the interval from *min* to *max* of the
+*modbounds* keyword keep the old magnitude.  Both proposals are
 symmetric, so a move is accepted with the probability
-:math:`\min[1, \exp(-\Delta E/k_B T)\,(|\vec{S}_{new}|/|\vec{S}_{old}|)^2]`,
-where the last factor, included with *jacobian yes*, is the weight of the
-spin magnitude in :math:`d^3\vec{S}`.  The spins thus sample
-:math:`\exp(-E/k_B T)` on the sphere of their fixed magnitude, or in
-three dimensions with *modulus walk*.  No time step, mass, or damping
+:math:`\min[1, \exp(-\Delta E/k_B T)\,(|\vec{S}_{new}|/|\vec{S}_{old}|)^p]`,
+where *p* is the exponent of the *measure* keyword.  The spins thus
+sample :math:`\exp(-E/k_B T)` on the sphere of their fixed magnitude,
+or, with the *modulus* keyword, with the measure
+:math:`|\vec{S}|^p\, d|\vec{S}|\, d\Omega`.  The default *p* = 2 is
+the volume element :math:`d^3\vec{S}` of the spin vectors, the
+distribution that :doc:`fix nve/spin/glsd <fix_nve_spin_glsd>` samples
+with its spin bath; *p* = 0 gives a uniform weight of the magnitude.  No time step, mass, or damping
 constant enters, which makes this fix a reference for the equilibrium
 averages of spin dynamics.
 
 With *adapt yes*, the cone half-angle is scaled after every set of
-sweeps towards the acceptance rate *target* :ref:`(Alzate-Cardona)
+sweeps towards the rate of the *acceptance* keyword :ref:`(Alzate-Cardona)
 <AlzateCardona2019>`.  An adapted proposal does not strictly preserve the
 equilibrium distribution, so the cone should be fixed with *adapt no*
 for the production part of a simulation, for example by redefining the
 fix after equilibration with the angle reported in the output.
 
-The fix moves only the spins.  The sweeps are performed every *every*
-timesteps after the atoms have moved and before the forces are
+The fix moves only the spins.  It performs *M* sweeps (keyword *sweeps*)
+every *N* timesteps (keyword *interval*), after the atoms have moved and before the forces are
 computed, so the forces always correspond to the current spins.  The
 atoms can be integrated by another fix, such as :doc:`fix nve <fix_nve>`
 or :doc:`fix nvt <fix_nh>`, for a coupled sampling of spins and atoms;
@@ -164,7 +169,7 @@ the spins are not included.
 *energy local* supports the pair styles listed above.  With spin pair
 styles in parallel, each subdomain must be at least twice as wide as the
 largest spin cutoff plus the neighbor skin in every direction.  With
-*energy global* and *every* larger than 1, the fourth vector value is
+*energy global* and *interval* larger than 1, the fourth vector value is
 the energy of the last sweep.
 
 With *energy local*, each processor draws its own random numbers, so the
@@ -180,9 +185,9 @@ Related commands
 Default
 """""""
 
-The keyword defaults are cone = 30, adapt = yes, target = 0.5, nsweep = 1,
-every = 1, modulus = off, modsigma = 0.05, modmin = 0.1, modmax = 5.0,
-jacobian = yes, and energy = local.
+The keyword defaults are energy = local, interval = 1, sweeps = 1,
+cone = 30, adapt = yes, acceptance = 0.5, modulus = off,
+modbounds = 0.1 5.0, and measure = 2.
 
 ----------
 

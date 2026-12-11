@@ -17,7 +17,7 @@ post_commands: |
   pair_coeff 2 2 exchange 2.6 0.01363 0.2171 1.841
   fix test all precession/spin zeeman 10.0 0.0 0.0 1.0 anisotropy 0.001 0.0 1.0 0.0
   fix well all landau/spin -0.44 0.05
-  fix mc all mc/spin 300.0 48279 cone 30 modulus walk modsigma 0.05
+  fix mc all mc/spin 300.0 48279 cone 30 modulus 0.05
   fix move all nve
 input_file: in.spin
 input_coeffs: coeffs.spin

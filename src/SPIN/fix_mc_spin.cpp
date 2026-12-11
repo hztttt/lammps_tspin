@@ -24,11 +24,11 @@
    cone around the current direction; the cone has the same solid angle
    seen from either end, so the proposal is symmetric.  With the modulus
    keyword the spin magnitude also takes a Gaussian random-walk step, which
-   is symmetric as well; since the spin then lives in three dimensions, the
-   weight |S|^2 of d^3S = |S|^2 d|S| dOmega enters the acceptance
-   probability.  The cone half-angle can be adapted towards a target
-   acceptance rate (Alzate-Cardona et al., J. Phys.: Condens. Matter 31,
-   095802 (2019)).
+   is symmetric as well; the spins then sample exp(-E/kT) with the measure
+   |S|^p d|S| dOmega, and the weight (|S_new|/|S_old|)^p enters the
+   acceptance probability (keyword measure, p = 2 for d^3S).  The cone
+   half-angle can be adapted towards a target acceptance rate
+   (Alzate-Cardona et al., J. Phys.: Condens. Matter 31, 095802 (2019)).
 
    The fix moves only the spins.  The atoms can be integrated by any other
    fix, such as fix nve or fix nvt, for coupled spin-lattice sampling: the
@@ -93,8 +93,8 @@ using MathConst::MY_PI;
 /* ---------------------------------------------------------------------- */
 
 FixMCSpin::FixMCSpin(LAMMPS *lmp, int narg, char **arg) :
-    Fix(lmp, narg, arg), temperature(0.0), beta(0.0), seed(0), nsweep(1), every(1),
-    cone(30.0 * MY_PI / 180.0), cone_target(0.5), adapt_flag(1), modulus_flag(0), jacobian_flag(1),
+    Fix(lmp, narg, arg), temperature(0.0), beta(0.0), seed(0), nsweeps(1), interval(1),
+    cone(30.0 * MY_PI / 180.0), cone_target(0.5), adapt_flag(1), modulus_flag(0), measure(2.0),
     mod_sigma(0.05), mod_min(0.1), mod_max(5.0), energy_global(0), lattice_flag(-1), naccept(0.0),
     nattempt(0.0), mod_naccept(0.0), mod_nattempt(0.0), accept_rate(0.0), mod_accept_rate(0.0),
     epair_cur(0.0), list(nullptr), random(nullptr), image_flag(0), sector_flag(0), nsectors(1),
@@ -121,32 +121,34 @@ FixMCSpin::FixMCSpin(LAMMPS *lmp, int narg, char **arg) :
         error->all(FLERR, iarg + 1, "Fix mc/spin cone must be > 0 and <= 180 degrees");
     } else if (key == "adapt") {
       adapt_flag = utils::logical(FLERR, value, false, lmp);
-    } else if (key == "target") {
+    } else if (key == "acceptance") {
       cone_target = utils::numeric(FLERR, value, false, lmp);
       if ((cone_target <= 0.0) || (cone_target >= 1.0))
-        error->all(FLERR, iarg + 1, "Fix mc/spin target must be > 0 and < 1");
-    } else if (key == "nsweep") {
-      nsweep = utils::inumeric(FLERR, value, false, lmp);
-      if (nsweep < 1) error->all(FLERR, iarg + 1, "Fix mc/spin nsweep must be > 0");
-    } else if (key == "every") {
-      every = utils::inumeric(FLERR, value, false, lmp);
-      if (every < 1) error->all(FLERR, iarg + 1, "Fix mc/spin every must be > 0");
+        error->all(FLERR, iarg + 1, "Fix mc/spin acceptance must be > 0 and < 1");
+    } else if (key == "sweeps") {
+      nsweeps = utils::inumeric(FLERR, value, false, lmp);
+      if (nsweeps < 1) error->all(FLERR, iarg + 1, "Fix mc/spin sweeps must be > 0");
+    } else if (key == "interval") {
+      interval = utils::inumeric(FLERR, value, false, lmp);
+      if (interval < 1) error->all(FLERR, iarg + 1, "Fix mc/spin interval must be > 0");
     } else if (key == "modulus") {
-      if (value == "off")
+      if (value == "off") {
         modulus_flag = 0;
-      else if (value == "walk")
+      } else {
+        mod_sigma = utils::numeric(FLERR, value, false, lmp);
+        if (mod_sigma <= 0.0)
+          error->all(FLERR, iarg + 1, "Fix mc/spin modulus must be off or a width > 0");
         modulus_flag = 1;
-      else
-        error->all(FLERR, iarg + 1, "Unknown fix mc/spin modulus option: {}", value);
-    } else if (key == "modsigma") {
-      mod_sigma = utils::numeric(FLERR, value, false, lmp);
-      if (mod_sigma <= 0.0) error->all(FLERR, iarg + 1, "Fix mc/spin modsigma must be > 0");
-    } else if (key == "modmin") {
-      mod_min = utils::numeric(FLERR, value, false, lmp);
-    } else if (key == "modmax") {
-      mod_max = utils::numeric(FLERR, value, false, lmp);
-    } else if (key == "jacobian") {
-      jacobian_flag = utils::logical(FLERR, value, false, lmp);
+      }
+    } else if (key == "modbounds") {
+      if (iarg + 3 > narg) utils::missing_cmd_args(FLERR, "fix mc/spin modbounds", error);
+      mod_min = utils::numeric(FLERR, arg[iarg + 1], false, lmp);
+      mod_max = utils::numeric(FLERR, arg[iarg + 2], false, lmp);
+      if ((mod_min < 0.0) || (mod_max <= mod_min))
+        error->all(FLERR, iarg + 1, "Fix mc/spin modbounds require 0 <= min < max");
+      iarg += 1;
+    } else if (key == "measure") {
+      measure = utils::numeric(FLERR, value, false, lmp);
     } else if (key == "energy") {
       if (value == "local")
         energy_global = 0;
@@ -159,9 +161,6 @@ FixMCSpin::FixMCSpin(LAMMPS *lmp, int narg, char **arg) :
     }
     iarg += 2;
   }
-
-  if ((mod_min < 0.0) || (mod_max <= mod_min))
-    error->all(FLERR, "Fix mc/spin requires 0 <= modmin < modmax");
 
   vector_flag = 1;
   size_vector = 4;
@@ -218,7 +217,7 @@ void FixMCSpin::init()
     MPI_Allreduce(&outside, &outside_all, 1, MPI_INT, MPI_MAX, world);
     if (outside_all && (comm->me == 0))
       error->warning(FLERR,
-                     "Fix mc/spin: some spin magnitudes lie outside modmin..modmax and "
+                     "Fix mc/spin: some spin magnitudes lie outside the modbounds interval and "
                      "will not change");
   }
 
@@ -513,7 +512,7 @@ void FixMCSpin::link_images()
 
 void FixMCSpin::pre_force(int /*vflag*/)
 {
-  if (update->ntimestep % every) return;
+  if (update->ntimestep % interval) return;
 
   // the image links are made at every neighbor list build; renew them if
   // the atoms changed without one
@@ -524,7 +523,7 @@ void FixMCSpin::pre_force(int /*vflag*/)
     link_images();
 
   naccept = nattempt = mod_naccept = mod_nattempt = 0.0;
-  for (int k = 0; k < nsweep; k++) {
+  for (int k = 0; k < nsweeps; k++) {
     if (energy_global)
       global_sweep();
     else
@@ -665,7 +664,7 @@ void FixMCSpin::mc_single_spin(int i)
   const double enew = single_spin_energy(i, snew, mnew);
 
   double logacc = -beta * (enew - eold);
-  if (mod_move && jacobian_flag) logacc += 2.0 * log(mnew / mold);
+  if (mod_move) logacc += measure * log(mnew / mold);
 
   nattempt += 1.0;
   if (mod_move) mod_nattempt += 1.0;
@@ -723,7 +722,7 @@ void FixMCSpin::mc_global_spin(int i)
     const double sn4[4] = {snew[0], snew[1], snew[2], mnew};
     local[1] = single_site_energy(i, so4);
     local[2] = single_site_energy(i, sn4);
-    if (mod_move) local[3] = 2.0 * log(mnew / mold);
+    if (mod_move) local[3] = measure * log(mnew / mold);
     local[4] = mod_move;
     set_spin(i, snew, mnew);
   }
@@ -735,7 +734,7 @@ void FixMCSpin::mc_global_spin(int i)
   const double eold = epair_cur + all[1];
   const double enew = epair_new + all[2];
   double logacc = -beta * (enew - eold);
-  if ((all[4] > 0.0) && jacobian_flag) logacc += all[3];
+  if (all[4] > 0.0) logacc += all[3];
 
   if (owner) {
     nattempt += 1.0;

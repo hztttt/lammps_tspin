@@ -7,7 +7,7 @@ Monte Carlo sampling of the spins (fix mc/spin)
                   production run.
 
   in.spin.mc_md   fcc cobalt with moving atoms: fix mc/spin samples the spin
-                  directions and magnitudes (modulus walk) with the Landau
+                  directions and magnitudes (keyword modulus) with the Landau
                   energy of fix landau/spin, while fix nve and fix langevin
                   integrate and thermostat the atoms.
 

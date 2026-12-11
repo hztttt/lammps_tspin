@@ -51,12 +51,12 @@ class FixMCSpin : public Fix {
   enum { EXCHANGE, BIQUADRATIC, NEEL };
 
   double temperature, beta;
-  int seed, nsweep, every;
+  int seed, nsweeps, interval;
   double cone;           // half-angle of the cone of trial directions (radians)
   double cone_target;    // acceptance rate the cone adaptation aims at
   int adapt_flag;
   int modulus_flag;     // 1 if trial moves also change the spin magnitude
-  int jacobian_flag;    // 1 if the |S|^2 weight of the magnitude is included
+  double measure;       // exponent p of the measure |S|^p d|S| dOmega of the magnitudes
   double mod_sigma, mod_min, mod_max;
   int energy_global;    // 1 if every trial is scored by re-running the pair style
   int lattice_flag;     // -1: the atoms are moved, or not, by other fixes

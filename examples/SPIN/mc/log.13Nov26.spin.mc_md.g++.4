@@ -2,7 +2,7 @@ LAMMPS (30 Sep 2026 - Development - patch_30Sep2026-1068-g3b235ce8b2-modified)
 # fcc cobalt: coupled Monte Carlo sampling of the spins and molecular dynamics
 # of the atoms
 #
-# fix mc/spin moves the spins, including their magnitudes (modulus walk),
+# fix mc/spin moves the spins, including their magnitudes (keyword modulus),
 # with the Landau energy of fix landau/spin; fix nve and fix langevin
 # integrate and thermostat the atoms at the same temperature.  The spin
 # sweeps are done after the atoms move and before the forces are computed,
@@ -39,7 +39,7 @@ neigh_modify    every 10 check yes delay 20
 
 fix             landau all landau/spin -0.3 0.05
 fix_modify      landau energy yes
-fix             mc all mc/spin 300.0 48279 cone 30 modulus walk modsigma 0.1
+fix             mc all mc/spin 300.0 48279 cone 30 modulus 0.1
 fix             lat all langevin 300.0 300.0 0.1 48280
 fix             nve all nve
 
