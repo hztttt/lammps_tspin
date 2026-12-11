@@ -42,6 +42,8 @@
                  dS/dt = omega x S + drift; each iteration solves the part
                  linear in S(t+h) exactly (a Cayley transform of the
                  precession), as in the GLSD integrator of GPUMD
+   Both iterations solve the same linear equation for the new spin with
+   omega and drift frozen (cayley_solve()); the spherical one has no drift.
 
    Scheme pc: the predictor-corrector (Heun) method, two field evaluations,
    every slope computed before any spin is moved:
@@ -208,7 +210,12 @@ void SpinIntegrator::spherical_sib(int igroup, int groupbit, double h, const Ome
       const double hstep = (sbar_len > 1.0e-15) ? h / sbar_len : h;
       double omega[3], next[3];
       omega_of(i, sp[i], omega);
-      cayley(s0, omega, hstep, next);
+      const double a[3] = {0.5 * hstep * omega[0], 0.5 * hstep * omega[1],
+                           0.5 * hstep * omega[2]};
+      const double b[3] = {s0[0] + (a[1] * s0[2] - a[2] * s0[1]),
+                           s0[1] + (a[2] * s0[0] - a[0] * s0[2]),
+                           s0[2] + (a[0] * s0[1] - a[1] * s0[0])};
+      cayley_solve(a, b, next);
       normalize(next);
       for (int d = 0; d < 3; d++) {
         if (!std::isfinite(next[d])) local[1] = 1.0;
@@ -404,16 +411,12 @@ void SpinIntegrator::cartesian_sib(int igroup, int groupbit, double h, const Vec
       const double b[3] = {x0[0] + (a[1] * x0[2] - a[2] * x0[1]) + h * drift[0],
                            x0[1] + (a[2] * x0[0] - a[0] * x0[2]) + h * drift[1],
                            x0[2] + (a[0] * x0[1] - a[1] * x0[0]) + h * drift[2]};
-      const double a2 = a[0] * a[0] + a[1] * a[1] + a[2] * a[2];
-      const double ab = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-      const double axb[3] = {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2],
-                             a[0] * b[1] - a[1] * b[0]};
-      const double inv = 1.0 / (1.0 + a2);
+      double next[3];
+      cayley_solve(a, b, next);
       for (int d = 0; d < 3; d++) {
-        const double next = (b[d] + axb[d] + ab * a[d]) * inv;
-        if (!std::isfinite(next)) local[1] = 1.0;
-        local[0] = std::max(local[0], fabs(next - s1[3 * i + d]));
-        s1[3 * i + d] = next;
+        if (!std::isfinite(next[d])) local[1] = 1.0;
+        local[0] = std::max(local[0], fabs(next[d] - s1[3 * i + d]));
+        s1[3 * i + d] = next[d];
       }
     }
 
@@ -478,21 +481,21 @@ void SpinIntegrator::cartesian_pc(int igroup, int groupbit, double h, const Vect
 }
 
 /* ----------------------------------------------------------------------
-   rotate s about omega by the Cayley transform over time dt: the implicit
-   midpoint step of ds/dt = omega x s for a fixed omega, which keeps |s|
+   solve x - a x x = b for x: x = (b + a x b + (a.b) a) / (1 + a^2).  With
+   a = h omega / 2 and b = s + a x s + h drift, x is the implicit midpoint
+   step x - s = h [omega x (s + x)/2 + drift] of ds/dt = omega x s + drift
+   for a fixed omega and drift.  Without drift, x is s rotated about omega
+   by the angle 2 atan(h |omega| / 2), the Cayley transform, and |x| = |s|.
 ------------------------------------------------------------------------- */
 
-void SpinIntegrator::cayley(const double *s, const double *omega, double dt, double *out)
+void SpinIntegrator::cayley_solve(const double *a, const double *b, double *x)
 {
-  const double a[3] = {0.5 * dt * omega[0], 0.5 * dt * omega[1], 0.5 * dt * omega[2]};
   const double a2 = a[0] * a[0] + a[1] * a[1] + a[2] * a[2];
-  const double axs[3] = {a[1] * s[2] - a[2] * s[1], a[2] * s[0] - a[0] * s[2],
-                         a[0] * s[1] - a[1] * s[0]};
-  const double ads = a[0] * s[0] + a[1] * s[1] + a[2] * s[2];
+  const double ab = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const double axb[3] = {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2],
+                         a[0] * b[1] - a[1] * b[0]};
   const double inv = 1.0 / (1.0 + a2);
-  out[0] = ((1.0 - a2) * s[0] + 2.0 * axs[0] + 2.0 * ads * a[0]) * inv;
-  out[1] = ((1.0 - a2) * s[1] + 2.0 * axs[1] + 2.0 * ads * a[1]) * inv;
-  out[2] = ((1.0 - a2) * s[2] + 2.0 * axs[2] + 2.0 * ads * a[2]) * inv;
+  for (int d = 0; d < 3; d++) x[d] = (b[d] + axb[d] + ab * a[d]) * inv;
 }
 
 /* ----------------------------------------------------------------------

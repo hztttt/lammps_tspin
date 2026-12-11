@@ -66,7 +66,6 @@ class SpinIntegrator : protected Pointers {
   // atoms moved by the last cartesian step
   const std::vector<int> &active_atoms() const { return active; }
 
-  static void cayley(const double *, const double *, double, double *);
   static void normalize(double *);
 
  private:
@@ -80,6 +79,7 @@ class SpinIntegrator : protected Pointers {
   void check_finite(int);
   void stop_nonfinite();
   bool stalled(double, double &, int &) const;
+  static void cayley_solve(const double *, const double *, double *);
   void start_cartesian(int, int);
   void set_vectors(const std::vector<double> &, int);
 };
