@@ -92,6 +92,7 @@ void PairSpin::init_style()
   auto tspin_nph = modify->get_fix_by_style("^nph/tspin");
   const int ntspin = tspin_nve.size() + tspin_nvt.size() + tspin_npt.size() + tspin_nph.size();
   auto spin_fixes = modify->get_fix_by_style("^nve/spin");
+  auto mc_fixes = modify->get_fix_by_style("^mc/spin$");
 
   if ((!spin_fixes.empty()) && (ntspin > 0))
     error->all(FLERR,
@@ -110,7 +111,8 @@ void PairSpin::init_style()
   // checking if a spin integrator or neb/spin is a listed fix
 
   if ((comm->me == 0) &&
-      ((spin_fixes.size() + modify->get_fix_by_style("^neb/spin").size() + ntspin) == 0))
+      ((spin_fixes.size() + mc_fixes.size() + modify->get_fix_by_style("^neb/spin").size() +
+        ntspin) == 0))
     error->warning(FLERR,"Using spin pair style without a spin integrator or neb/spin");
 
   // check if newton pair is on
@@ -123,7 +125,8 @@ void PairSpin::init_style()
   neighbor->add_request(this, NeighConst::REQ_FULL);
 
   // get the lattice_flag from the spin integrator: fix nve/spin/llg and fix
-  // nve/spin/glsd give it through Fix::extract()
+  // nve/spin/glsd give it through Fix::extract().  fix mc/spin moves only
+  // the spins: the atoms move if another fix integrates them.
 
   if (spin_fixes.size() == 1) {
     auto *nvespin = dynamic_cast<FixNVESpin *>(spin_fixes.front());
@@ -148,6 +151,12 @@ void PairSpin::init_style()
       lattice_flag = (dynamic_cast<FixNHTSpin *>(tspin_nph.front()))->lattice_flag;
   } else if (ntspin > 1) {
     error->warning(FLERR, "Using multiple instances of tspin integrators");
+  }
+
+  if (!mc_fixes.empty() && spin_fixes.empty() && (ntspin == 0)) {
+    lattice_flag = 0;
+    for (const auto &ifix : modify->get_fix_list())
+      if (ifix->time_integrate) lattice_flag = 1;
   }
 
   // init. size of energy stacking lists
